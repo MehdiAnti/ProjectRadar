@@ -43,10 +43,12 @@ cp .dev.vars.example .dev.vars
 
 Edit `.dev.vars` with the Client ID and Client secret from your GitHub App. Keep `APP_ORIGIN=http://localhost:5173`, `GITHUB_REDIRECT_URI=http://localhost:8787/api/auth/github/callback`, and replace `SESSION_SECRET` with a random value of at least 32 bytes.
 
-Build the web assets once, then run the Worker and Vite in separate terminals:
+Run the automated Worker security test and build checks, then build the web assets once. Start the Worker and Vite in separate terminals:
 
 ```bash
+npm test
 npm run build
+npm run check:worker
 npm run dev:api
 npm run dev
 ```
