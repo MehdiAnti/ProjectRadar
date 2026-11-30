@@ -219,7 +219,31 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   if (request.method === 'POST' && path === '/api/auth/logout') {
     const headers = new Headers()
     headers.append('Set-Cookie', clearSessionCookie())
-    return json({ ok: true }, 200, headers)
+    headers.append('Set-Cookie', clearStateCookie())
+    if (request.headers.get('Origin') !== env.APP_ORIGIN) {
+      return json({ error: 'invalid_origin' }, 403, headers)
+    }
+    const result = await getSession(request, env)
+    if (!result.session) return json({ ok: true, revoked: false }, 200, headers)
+    if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) {
+      return json({ ok: true, revoked: false }, 200, headers)
+    }
+    try {
+      const credentials = btoa(env.GITHUB_CLIENT_ID + ':' + env.GITHUB_CLIENT_SECRET)
+      const revoke = await fetch('https://api.github.com/applications/' + encodeURIComponent(env.GITHUB_CLIENT_ID) + '/grant', {
+        method: 'DELETE',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: 'Basic ' + credentials,
+          'Content-Type': 'application/json',
+          'X-GitHub-Api-Version': API_VERSION,
+        },
+        body: JSON.stringify({ access_token: result.session.accessToken }),
+      })
+      return json({ ok: true, revoked: revoke.status === 204 || revoke.status === 404 }, 200, headers)
+    } catch {
+      return json({ ok: true, revoked: false }, 200, headers)
+    }
   }
 
   if (request.method === 'GET' && path === '/api/auth/session') {
