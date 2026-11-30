@@ -37,6 +37,24 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
       assert.match(new Headers(init.headers).get('Authorization'), /^Bearer ghu_test_access_token$/)
       return jsonResponse({ login: 'test-user', name: 'Test User', avatar_url: 'https://example.test/avatar.png', html_url: 'https://github.com/test-user' })
     }
+    if (url === 'https://api.github.com/repos/test-user/first-repo') {
+      return jsonResponse({ full_name: 'test-user/first-repo' })
+    }
+    if (url === 'https://api.github.com/repos/test-user/first-repo/actions/runs?per_page=20') {
+      return jsonResponse({ total_count: 1, workflow_runs: [{ id: 7, name: 'CI', status: 'completed', conclusion: 'success' }] })
+    }
+    if (url === 'https://api.github.com/repos/test-user/first-repo/pulls?state=all&sort=updated&direction=desc&per_page=20') {
+      return jsonResponse([{ number: 12, title: 'Improve dashboard', state: 'open' }])
+    }
+    if (url === 'https://api.github.com/repos/test-user/first-repo/deployments?per_page=10') {
+      return jsonResponse([{ id: 31, environment: 'production', task: 'deploy', sha: 'abc123' }])
+    }
+    if (url === 'https://api.github.com/repos/test-user/first-repo/deployments/31/statuses?per_page=1') {
+      return jsonResponse([{ state: 'success', environment_url: 'https://example.test' }])
+    }
+    if (url === 'https://api.github.com/repos/test-user/first-repo/commits?per_page=20') {
+      return jsonResponse([{ sha: 'abc123', html_url: 'https://github.com/test-user/first-repo/commit/abc123', commit: { message: 'Add monitoring', author: { name: 'Test User', date: '2026-11-30T12:00:00Z' } }, author: { login: 'test-user' } }])
+    }
     if (url.startsWith('https://api.github.com/user/repos?')) {
       const page = Number(new URL(url).searchParams.get('page'))
       requestedPages.push(page)
@@ -101,6 +119,32 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
     const data = await repositories.json()
     assert.deepEqual(data.repositories.map(repo => repo.full_name), ['test-user/first-repo', 'test-user/second-repo'])
     assert.deepEqual(requestedPages, [1, 2])
+
+    const monitoredRepo = 'test-user%2Ffirst-repo'
+    const workflows = await worker.fetch(new Request('https://app.example.test/api/github/workflows?repo=' + monitoredRepo, {
+      headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
+    }), env)
+    assert.equal((await workflows.json()).runs[0].name, 'CI')
+
+    const pulls = await worker.fetch(new Request('https://app.example.test/api/github/pulls?repo=' + monitoredRepo, {
+      headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
+    }), env)
+    assert.equal((await pulls.json()).pull_requests[0].number, 12)
+
+    const deployments = await worker.fetch(new Request('https://app.example.test/api/github/deployments?repo=' + monitoredRepo, {
+      headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
+    }), env)
+    assert.equal((await deployments.json()).deployments[0].latest_status.state, 'success')
+
+    const activity = await worker.fetch(new Request('https://app.example.test/api/github/activity?repo=' + monitoredRepo, {
+      headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
+    }), env)
+    assert.equal((await activity.json()).commits[0].message, 'Add monitoring')
+
+    const missingRepo = await worker.fetch(new Request('https://app.example.test/api/github/workflows', {
+      headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
+    }), env)
+    assert.equal(missingRepo.status, 400)
 
     const logout = await worker.fetch(new Request('https://app.example.test/api/auth/logout', { method: 'POST' }), env)
     assert.equal(logout.status, 200)
