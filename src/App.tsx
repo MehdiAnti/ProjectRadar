@@ -10,16 +10,10 @@ import {
 type Locale = 'en' | 'fa'
 type GithubRepository = { id: number; name: string; full_name: string; private: boolean; html_url: string; description: string | null; language: string | null; default_branch: string; updated_at: string; stargazers_count: number; forks_count: number; owner: { login: string; avatar_url: string } }
 type GithubUser = { login: string; name: string | null; avatar_url: string; html_url: string }
-const runs = [
-  { name: 'Build & test', repo: 'commerce-api', branch: 'main', time: '4 min ago', status: 'Success', duration: '2m 14s' },
-  { name: 'Deploy preview', repo: 'customer-portal', branch: 'feat/new-nav', time: '18 min ago', status: 'Running', duration: '1m 02s' },
-  { name: 'CI pipeline', repo: 'mobile-app', branch: 'develop', time: '42 min ago', status: 'Failed', duration: '0m 38s' },
-]
-const activity = [
-  { icon: GitCommitHorizontal, title: 'Pushed 3 commits to main', detail: 'commerce-api · by mehdi', time: '8m', tone: 'violet' },
-  { icon: GitPullRequest, title: 'Pull request #128 opened', detail: 'customer-portal · feat/new-nav', time: '24m', tone: 'blue' },
-  { icon: Cloud, title: 'Production deployment succeeded', detail: 'infra-config · Cloudflare Pages', time: '1h', tone: 'green' },
-]
+type WorkflowRun = { id: number; name: string; display_title?: string; html_url: string; status: string; conclusion: string | null; head_branch: string; created_at: string; run_started_at?: string; updated_at: string }
+type PullRequest = { number: number; title: string; html_url: string; state: string; draft: boolean; user: { login: string }; updated_at: string }
+type Deployment = { id: number; environment: string; created_at: string; sha: string; task: string; latest_status: { state: string; environment_url?: string; created_at: string } | null }
+type Commit = { sha: string; html_url: string; message: string; author: string; date: string }
 const copy = {
   en: {
     overview: 'Overview', repositories: 'Repositories', workflows: 'Workflows', deployments: 'Deployments', pullRequests: 'Pull requests', activity: 'Activity', reports: 'Health reports', settings: 'Settings',
@@ -43,6 +37,13 @@ function App() {
   const [filter, setFilter] = useState('All')
   const [notice, setNotice] = useState('')
   const [repositories, setRepositories] = useState<GithubRepository[]>([])
+  const [selectedRepo, setSelectedRepo] = useState('')
+  const [workflowRuns, setWorkflowRuns] = useState<WorkflowRun[]>([])
+  const [pullRequests, setPullRequests] = useState<PullRequest[]>([])
+  const [deployments, setDeployments] = useState<Deployment[]>([])
+  const [commits, setCommits] = useState<Commit[]>([])
+  const [monitorLoading, setMonitorLoading] = useState(false)
+  const [monitorError, setMonitorError] = useState('')
   const [githubUser, setGithubUser] = useState<GithubUser | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [repoLoading, setRepoLoading] = useState(false)
@@ -52,7 +53,7 @@ function App() {
   const filtered = useMemo(() => repositories.filter(r => (filter === 'All' || (filter === 'Private' ? r.private : !r.private)) && (r.full_name + (r.description ?? '') + (r.language ?? '')).toLowerCase().includes(query.toLowerCase())), [repositories, filter, query])
   const nav = [
     { label: t.workspace, items: [{ id: 'overview', label: t.overview, icon: LayoutDashboard }, { id: 'repositories', label: t.repositories, icon: Boxes }, { id: 'pullRequests', label: t.pullRequests, icon: GitPullRequest }] },
-    { label: t.monitoring, items: [{ id: 'workflows', label: t.workflows, icon: Workflow, count: '2' }, { id: 'deployments', label: t.deployments, icon: Cloud }, { id: 'activity', label: t.activity, icon: Activity }, { id: 'reports', label: t.reports, icon: ShieldCheck }] },
+    { label: t.monitoring, items: [{ id: 'workflows', label: t.workflows, icon: Workflow }, { id: 'deployments', label: t.deployments, icon: Cloud }, { id: 'activity', label: t.activity, icon: Activity }, { id: 'reports', label: t.reports, icon: ShieldCheck }] },
   ]
   const title = active === 'overview' ? t.overview : active === 'repositories' ? t.repositories : active === 'workflows' ? t.workflows : active === 'deployments' ? t.deployments : active === 'pullRequests' ? t.pullRequests : active === 'activity' ? t.activity : active === 'reports' ? t.reports : t.settings
   const showNotice = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(''), 2600) }
@@ -64,6 +65,7 @@ function App() {
       if (!response.ok) throw new Error(response.status === 401 ? 'unauthenticated' : 'github_api_error')
       const data = await response.json() as { repositories: GithubRepository[] }
       setRepositories(data.repositories)
+      setSelectedRepo(current => current || data.repositories[0]?.full_name || '')
     } catch (error) {
       if (error instanceof Error && error.message === 'unauthenticated') setGithubUser(null)
       setApiError(error instanceof Error && error.message === 'unauthenticated' ? 'unauthenticated' : 'load_failed')
@@ -71,6 +73,34 @@ function App() {
       setRepoLoading(false)
     }
   }
+  useEffect(() => {
+    if (!selectedRepo) {
+      setWorkflowRuns([])
+      setPullRequests([])
+      setDeployments([])
+      setCommits([])
+      return
+    }
+    let cancelled = false
+    setMonitorLoading(true)
+    setMonitorError('')
+    const query = '?repo=' + encodeURIComponent(selectedRepo)
+    Promise.all([
+      fetch('/api/github/workflows' + query).then(async r => { if (!r.ok) throw new Error('workflows'); return r.json() as Promise<{ runs: WorkflowRun[] }> }),
+      fetch('/api/github/pulls' + query).then(async r => { if (!r.ok) throw new Error('pulls'); return r.json() as Promise<{ pull_requests: PullRequest[] }> }),
+      fetch('/api/github/deployments' + query).then(async r => { if (!r.ok) throw new Error('deployments'); return r.json() as Promise<{ deployments: Deployment[] }> }),
+      fetch('/api/github/activity' + query).then(async r => { if (!r.ok) throw new Error('activity'); return r.json() as Promise<{ commits: Commit[] }> }),
+    ]).then(([w, p, d, a]) => {
+      if (cancelled) return
+      setWorkflowRuns(w.runs ?? [])
+      setPullRequests(p.pull_requests ?? [])
+      setDeployments(d.deployments ?? [])
+      setCommits(a.commits ?? [])
+    }).catch(() => { if (!cancelled) setMonitorError('Some GitHub data could not be loaded. Check App permissions and try again.') })
+      .finally(() => { if (!cancelled) setMonitorLoading(false) })
+    return () => { cancelled = true }
+  }, [selectedRepo])
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const result = params.get('github')
@@ -110,7 +140,7 @@ function App() {
     <main className="main-area">
       <header className="topbar"><div className="breadcrumbs"><span>{t.command}</span><span className="crumb-slash">/</span><b>{title}</b></div><div className="top-actions"><label className="search-box"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t.search}/><kbd>⌘ K</kbd></label><button className="icon-btn" aria-label="Notifications" onClick={() => showNotice('You are all caught up!')}><Bell size={17}/><i className="notification-dot"/></button><span className="top-divider"/><button className="icon-btn" aria-label="Toggle theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button><button className="locale-btn" onClick={() => setLocale(fa ? 'en' : 'fa')}><Languages size={16}/>{fa ? 'EN' : 'فا'}</button></div></header>
       <div className="content">
-        <div className="page-heading"><div><div className="eyebrow"><span className="live-dot"/> {githubUser ? (fa ? 'اتصال GitHub برقرار است' : 'GitHub connected') : (fa ? 'اتصال GitHub برقرار نیست' : 'GitHub not connected')}</div><h1>{active === 'overview' ? t.greeting : title}</h1><p>{active === 'overview' ? t.subtitle : fa ? 'وضعیت و جزئیات پروژه‌ها را مدیریت و بررسی کن.' : 'Monitor and manage your engineering workspace.'}</p></div><div className="heading-actions"><span className="demo-tag"><CircleDot size={11}/>{githubUser ? t.liveRepos : t.demo}</span>{githubUser ? <button className="primary-btn" onClick={loadRepositories} disabled={repoLoading}><RefreshCw size={15}/>{repoLoading ? '…' : t.refresh}</button> : <button className="primary-btn" onClick={connectGithub} disabled={authLoading}><Github size={15}/>{authLoading ? '…' : t.connectGithub}</button>}</div></div>
+        <div className="page-heading"><div><div className="eyebrow"><span className="live-dot"/> {githubUser ? (fa ? 'اتصال GitHub برقرار است' : 'GitHub connected') : (fa ? 'اتصال GitHub برقرار نیست' : 'GitHub not connected')}</div><h1>{active === 'overview' ? t.greeting : title}</h1><p>{active === 'overview' ? t.subtitle : fa ? 'وضعیت و جزئیات پروژه‌ها را مدیریت و بررسی کن.' : 'Monitor and manage your engineering workspace.'}</p></div><div className="heading-actions"><span className="demo-tag"><CircleDot size={11}/>{githubUser ? t.liveRepos : t.demo}</span>{githubUser && repositories.length > 0 && <select aria-label="Monitored repository" className="repo-select" value={selectedRepo} onChange={e => setSelectedRepo(e.target.value)}>{repositories.map(repo => <option key={repo.id} value={repo.full_name}>{repo.full_name}</option>)}</select>}{githubUser ? <button className="primary-btn" onClick={loadRepositories} disabled={repoLoading}><RefreshCw size={15}/>{repoLoading ? '…' : t.refresh}</button> : <button className="primary-btn" onClick={connectGithub} disabled={authLoading}><Github size={15}/>{authLoading ? '…' : t.connectGithub}</button>}</div></div>
         {active === 'overview' || active === 'reports' || active === 'repositories' ? <>
           <section className="stats-grid">
             <Stat icon={Boxes} label={t.totalRepos} value={githubUser ? String(repositories.length) : '—'} change={githubUser ? '' : '—'} trend="up" detail={githubUser ? (fa ? 'مخازن قابل دسترسی' : 'Accessible repositories') : (fa ? 'پس از اتصال GitHub' : 'Connect GitHub to load')}/>
