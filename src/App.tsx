@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Boxes, Check, ChevronDown,
-  CircleHelp, Clock3, Cloud, Code2, Command, GitBranch, GitCommitHorizontal,
-  GitPullRequest, LayoutDashboard, ListFilter, Moon, MoreHorizontal, Plus,
-  RefreshCw, Search, Settings2, ShieldCheck, Sun, Terminal, Workflow, X,
-  Zap, Languages, Github, ExternalLink, CircleDot, AlertTriangle,
+  Clock3, Cloud, Command, GitBranch, GitCommitHorizontal, GitPullRequest,
+  LayoutDashboard, ListFilter, Moon, MoreHorizontal, Plus, RefreshCw, Search,
+  Settings2, ShieldCheck, Sun, Workflow, X, Zap, Languages, Github,
+  ExternalLink, CircleDot, AlertTriangle,
 } from 'lucide-react'
 
 type Locale = 'en' | 'fa'
