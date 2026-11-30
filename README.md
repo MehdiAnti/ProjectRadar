@@ -24,7 +24,7 @@ Workflow runs, pull requests, deployments, health scoring, and activity cards re
 
 In GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**.
 
-1. Set the **Callback URL** to `http://localhost:8787/api/auth/github/callback` for local development. Add your deployed Worker callback URL later.
+1. For local development, set the callback URL to `http://localhost:8787/api/auth/github/callback`. Add the production callback URL after the first Cloudflare deployment.
 2. Configure the GitHub App's **User authorization callback URL**. The optional “Request user authorization during installation” prompt is not required for this dashboard's explicit sign-in button.
 3. Give the app **Repository permissions → Metadata: Read-only**. Do not request write permissions for this read-only MVP.
 4. Install the app on your account and choose the repositories it may access. The API can only return repositories the app and signed-in user can both access.
@@ -55,25 +55,69 @@ npm run dev
 
 Open `http://localhost:5173`. Vite proxies `/api/*` to the Worker on port 8787. The Worker serves the built static assets in production.
 
-## Deploy to Cloudflare Workers
+## Deploy to Cloudflare Workers (free workers.dev)
 
-First authenticate Wrangler and deploy once to create the Worker:
+The repository is configured to serve the built React app and Worker API from one origin. No GitHub Pages site, separate API host, database, or custom domain is needed for this deployment.
 
-```bash
-npm run deploy
+### 1. Prepare Cloudflare
+
+1. Create/sign in to a Cloudflare account.
+2. Enable the free `workers.dev` subdomain for the account in the Workers & Pages dashboard.
+3. In Cloudflare, create an API token with **Account → Workers Scripts → Edit** permission for the account that will host ProjectRadar. Keep the token private.
+
+### 2. Add GitHub Actions secrets
+
+In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret** and add:
+
+- `CLOUDFLARE_API_TOKEN`: the Cloudflare API token.
+- `CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account ID.
+
+Do not put either value in source code, `wrangler.jsonc`, or committed files. The existing CI workflow runs tests, builds the app, and performs a Wrangler dry-run for pushes and pull requests. It deploys only after those checks pass on a push to `main`; pull requests do not deploy.
+
+### 3. Trigger the first deployment
+
+Merge/push the deployment changes to `main`. GitHub Actions will deploy the Worker named `project-radar`. Open **Workers & Pages → project-radar** in Cloudflare and copy its assigned `https://project-radar.<your-subdomain>.workers.dev` URL.
+
+The first deployment can serve the frontend and health endpoint before GitHub OAuth is configured. Sign-in will remain unavailable until the next steps are complete.
+
+### 4. Configure the GitHub App callback
+
+In the GitHub App settings, add this exact production **User authorization callback URL** (keep the localhost callback too if you still develop locally):
+
+```text
+https://project-radar.<your-subdomain>.workers.dev/api/auth/github/callback
 ```
 
-Use the resulting `workers.dev` or custom-domain origin to configure the production GitHub App callback as `https://YOUR-WORKER-DOMAIN/api/auth/github/callback`. Then set these secrets on the deployed Worker:
+Replace the example host with the exact `workers.dev` URL Cloudflare assigned. Do not use a wildcard callback URL.
+
+### 5. Configure Worker variables and secrets
+
+In Cloudflare, open **Workers & Pages → project-radar → Settings → Variables and Secrets**. Add the following production values for the Worker:
+
+| Name | Type | Value |
+| --- | --- | --- |
+| `GITHUB_CLIENT_ID` | Variable | GitHub App Client ID |
+| `GITHUB_REDIRECT_URI` | Variable | Exact callback URL from step 4 |
+| `APP_ORIGIN` | Variable | `https://project-radar.<your-subdomain>.workers.dev` |
+| `GITHUB_CLIENT_SECRET` | Secret | GitHub App Client secret |
+| `SESSION_SECRET` | Secret | Random secret of at least 32 bytes |
+
+Generate a strong session secret locally with:
 
 ```bash
-npx wrangler secret put GITHUB_CLIENT_ID
-npx wrangler secret put GITHUB_CLIENT_SECRET
-npx wrangler secret put GITHUB_REDIRECT_URI
-npx wrangler secret put APP_ORIGIN
-npx wrangler secret put SESSION_SECRET
+openssl rand -base64 32
 ```
 
-`GITHUB_REDIRECT_URI` must exactly match a callback URL in the GitHub App settings. `APP_ORIGIN` must be the same HTTPS origin that serves the Worker and its static assets, not the separate local Vite origin. Deploying requires an authenticated Wrangler session and a configured Cloudflare account.
+Save it directly in Cloudflare as a Secret. Never paste it into chat, GitHub source files, or a committed `.dev.vars` file. After saving the production settings, verify that the Worker has the latest deployment with these bindings.
+
+### 6. Verify the deployment
+
+1. Open `https://project-radar.<your-subdomain>.workers.dev/api/health`. Expect JSON containing `"ok":true`.
+2. Open the app root and confirm the React interface loads.
+3. Sign in with GitHub; confirm the browser returns to the same `workers.dev` origin.
+4. Confirm the repository list loads, then test refresh and logout.
+
+If OAuth reports a callback mismatch, compare `GITHUB_REDIRECT_URI` character-for-character with the GitHub App callback URL. If sign-in returns `github_auth_not_configured`, check all five Worker bindings and ensure the session secret is at least 32 bytes.
 
 ## Security and known limitations
 
@@ -84,4 +128,5 @@ npx wrangler secret put SESSION_SECRET
 - Repository results are fetched across all API pages. Large accounts may take longer and consume more GitHub API requests.
 - There is no persistent database yet. Sessions are self-contained encrypted cookies.
 - Worker endpoints currently provide health, login/logout/session, and repository listing only.
-- Live OAuth and Cloudflare deployment still require GitHub App configuration and user-provided secrets.
+- Workflow runs, pull requests, deployments, health scoring, and activity cards are still demo placeholders.
+- Live OAuth and Cloudflare deployment require a configured GitHub App, Worker bindings, and GitHub Actions secrets.
