@@ -160,14 +160,17 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
     }), env)
     assert.equal(logout.status, 200)
     assert.deepEqual(await logout.json(), { ok: true, revoked: true })
-    assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/)
-    assert.equal(logout.headers.get('Set-Cookie').includes('__Host-projectradar_oauth_state='), false)
+    const clearedCookies = logout.headers.getSetCookie()
+    assert.equal(clearedCookies.length, 2)
+    assert.ok(clearedCookies.some(cookie => cookie.startsWith('__Host-projectradar_session=') && cookie.includes('Max-Age=0')))
+    assert.ok(clearedCookies.some(cookie => cookie.startsWith('__Host-projectradar_oauth_state=') && cookie.includes('Max-Age=0')))
 
     const crossOriginLogout = await worker.fetch(new Request('https://app.example.test/api/auth/logout', {
       method: 'POST',
       headers: { Origin: 'https://attacker.example' },
     }), env)
     assert.equal(crossOriginLogout.status, 403)
+    assert.equal(crossOriginLogout.headers.getSetCookie().length, 0)
   } finally {
     globalThis.fetch = originalFetch
   }
