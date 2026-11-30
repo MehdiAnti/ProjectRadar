@@ -217,12 +217,12 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   }
 
   if (request.method === 'POST' && path === '/api/auth/logout') {
+    if (request.headers.get('Origin') !== env.APP_ORIGIN) {
+      return json({ error: 'invalid_origin' }, 403)
+    }
     const headers = new Headers()
     headers.append('Set-Cookie', clearSessionCookie())
     headers.append('Set-Cookie', clearStateCookie())
-    if (request.headers.get('Origin') !== env.APP_ORIGIN) {
-      return json({ error: 'invalid_origin' }, 403, headers)
-    }
     const result = await getSession(request, env)
     if (!result.session) return json({ ok: true, revoked: false }, 200, headers)
     if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) {
