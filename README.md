@@ -2,14 +2,17 @@
 
 A bilingual GitHub operations dashboard for repository health, workflow runs, pull requests, commits, and deployment visibility.
 
-## MVP status
+## MVP
 
-The first milestone is a frontend-only dashboard shell with realistic sample data. GitHub OAuth, live API synchronization, persistence, and Render/Cloudflare integrations are intentionally not part of this initial commit.
+The current milestone is a responsive React dashboard shell with local sample data, repository search/filtering, workflow status views, activity feed, and client-side English/Persian plus light/dark switches.
+
+GitHub OAuth, live API synchronization, persistence, and Render/Cloudflare integrations are not implemented yet.
 
 ## Stack
 
-- React + TypeScript + Vite
-- CSS design tokens (no UI framework dependency)
+- React 18 + TypeScript + Vite
+- Lucide icons
+- CSS design tokens and responsive layouts
 - Client-side English/Persian locale and light/dark theme switching
 
 ## Development
@@ -25,18 +28,17 @@ npm run preview
 
 ```text
 src/
-  components/   Reusable navigation, stat and status UI
-  data/         Typed demo data for the first UI milestone
-  i18n/         English and Persian copy
-  App.tsx       Dashboard composition and local interactions
+  App.tsx       Dashboard composition, demo data, navigation and local interactions
   main.tsx      Application entry point
   styles.css    Responsive design system and component styles
+index.html      App document and font setup
+vite.config.ts  Vite configuration
 ```
 
-## Planned integration boundary
+## Integration boundary
 
-The browser UI must never receive GitHub App private keys, OAuth client secrets, or long-lived access tokens. A later API/Worker layer will own authorization, encrypted credential storage, webhook verification, GitHub API calls, and provider-specific deployment adapters.
+The browser UI must never receive GitHub App private keys, OAuth client secrets, or long-lived access tokens. A later API/Worker layer should own authorization, encrypted credential storage, webhook verification, GitHub API calls, and provider-specific deployment adapters.
 
 ## Current limitations
 
-All repository, workflow, PR, commit, and deployment information shown in the MVP is illustrative local data. No external service is contacted.
+All repository, workflow, PR, commit, and deployment information is illustrative local data. No external service is contacted by the dashboard yet.
