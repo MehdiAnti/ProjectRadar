@@ -165,13 +165,17 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
       return json({ error: 'github_auth_not_configured' }, 503)
     }
     const state = base64Url(crypto.getRandomValues(new Uint8Array(32)))
+    const codeVerifier = base64Url(crypto.getRandomValues(new Uint8Array(32)))
+    const codeChallenge = base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(codeVerifier))))
     const authorize = new URL('https://github.com/login/oauth/authorize')
     authorize.searchParams.set('client_id', env.GITHUB_CLIENT_ID)
     authorize.searchParams.set('redirect_uri', env.GITHUB_REDIRECT_URI)
     authorize.searchParams.set('state', state)
     authorize.searchParams.set('scope', 'offline_access')
+    authorize.searchParams.set('code_challenge', codeChallenge)
+    authorize.searchParams.set('code_challenge_method', 'S256')
     const headers = new Headers({ 'Cache-Control': 'no-store', Location: authorize.toString() })
-    headers.append('Set-Cookie', `${STATE_COOKIE}=${state}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`)
+    headers.append('Set-Cookie', `${STATE_COOKIE}=${state}.${codeVerifier}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`)
     return new Response(null, { status: 302, headers })
   }
 
@@ -179,9 +183,10 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     const code = url.searchParams.get('code')
     const state = url.searchParams.get('state')
     const savedState = cookieValue(request, STATE_COOKIE)
+    const [expectedState, codeVerifier] = savedState?.split('.') ?? []
     const headers = new Headers({ 'Cache-Control': 'no-store' })
     headers.append('Set-Cookie', clearStateCookie())
-    if (!code || !state || !savedState || state !== savedState) {
+    if (!code || !state || !expectedState || !codeVerifier || state !== expectedState) {
       headers.append('Set-Cookie', clearSessionCookie())
       headers.set('Location', new URL('/?github=state_error', env.APP_ORIGIN).toString())
       return new Response(null, { status: 302, headers })
@@ -191,6 +196,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
       client_secret: env.GITHUB_CLIENT_SECRET,
       code,
       redirect_uri: env.GITHUB_REDIRECT_URI,
+      code_verifier: codeVerifier,
     })
     const response = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
