@@ -161,7 +161,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   }
 
   if (request.method === 'GET' && path === '/api/auth/github/start') {
-    if (!env.GITHUB_CLIENT_ID || !env.GITHUB_REDIRECT_URI || !env.SESSION_SECRET || !env.APP_ORIGIN) {
+    if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.GITHUB_REDIRECT_URI || !env.SESSION_SECRET || !env.APP_ORIGIN) {
       return json({ error: 'github_auth_not_configured' }, 503)
     }
     const state = base64Url(crypto.getRandomValues(new Uint8Array(32)))
@@ -239,15 +239,23 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   if (request.method === 'GET' && path === '/api/github/repos') {
     const result = await getSession(request, env)
     if (!result.session) return json({ error: 'unauthenticated' }, 401, new Headers({ 'Set-Cookie': clearSessionCookie() }))
-    const response = await githubFetch('/user/repos?sort=updated&direction=desc&per_page=100&affiliation=owner,collaborator,organization_member', result.session.accessToken)
-    if (response.status === 401) return json({ error: 'github_authorization_expired' }, 401, new Headers({ 'Set-Cookie': clearSessionCookie() }))
-    if (!response.ok) return json({ error: response.status === 403 ? 'github_rate_limited_or_forbidden' : 'github_api_error' }, 502)
-    const repositories = await response.json() as Array<{
+    const repositories: Array<{
       id: number; name: string; full_name: string; private: boolean; html_url: string
       description: string | null; language: string | null; default_branch: string
       updated_at: string; stargazers_count: number; forks_count: number
       owner: { login: string; avatar_url: string }
-    }>
+    }> = []
+    let page = 1
+    let hasNextPage = true
+    while (hasNextPage) {
+      const response = await githubFetch('/user/repos?sort=updated&direction=desc&per_page=100&affiliation=owner,collaborator,organization_member&page=' + page, result.session.accessToken)
+      if (response.status === 401) return json({ error: 'github_authorization_expired' }, 401, new Headers({ 'Set-Cookie': clearSessionCookie() }))
+      if (!response.ok) return json({ error: response.status === 403 ? 'github_rate_limited_or_forbidden' : 'github_api_error' }, 502)
+      const batch = await response.json() as typeof repositories
+      repositories.push(...batch)
+      hasNextPage = Boolean(response.headers.get('Link')?.includes('rel="next"'))
+      page += 1
+    }
     const headers = new Headers()
     if (result.cookie) headers.append('Set-Cookie', result.cookie)
     return json({ repositories: repositories.map(repo => ({
