@@ -1,0 +1,111 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import worker from '../workers/api/index.ts'
+
+const env = {
+  GITHUB_CLIENT_ID: 'test-client-id',
+  GITHUB_CLIENT_SECRET: 'test-client-secret',
+  GITHUB_REDIRECT_URI: 'https://app.example.test/api/auth/github/callback',
+  APP_ORIGIN: 'https://app.example.test',
+  SESSION_SECRET: 'this-is-a-test-session-secret-with-more-than-32-bytes',
+}
+
+const jsonResponse = (value, headers = {}) => new Response(JSON.stringify(value), {
+  status: 200,
+  headers: { 'Content-Type': 'application/json', ...headers },
+})
+
+test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginates repositories', async () => {
+  const originalFetch = globalThis.fetch
+  const requestedPages = []
+  let exchangedVerifier = ''
+
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input)
+    if (url === 'https://github.com/login/oauth/access_token') {
+      const body = new URLSearchParams(init.body)
+      exchangedVerifier = body.get('code_verifier')
+      assert.equal(body.get('code'), 'test-code')
+      return jsonResponse({
+        access_token: 'ghu_test_access_token',
+        refresh_token: 'ghr_test_refresh_token',
+        expires_in: 28800,
+        refresh_token_expires_in: 15897600,
+      })
+    }
+    if (url === 'https://api.github.com/user') {
+      assert.match(new Headers(init.headers).get('Authorization'), /^Bearer ghu_test_access_token$/)
+      return jsonResponse({ login: 'test-user', name: 'Test User', avatar_url: 'https://example.test/avatar.png', html_url: 'https://github.com/test-user' })
+    }
+    if (url.startsWith('https://api.github.com/user/repos?')) {
+      const page = Number(new URL(url).searchParams.get('page'))
+      requestedPages.push(page)
+      const repo = (id, name) => ({
+        id, name, full_name: 'test-user/' + name, private: false,
+        html_url: 'https://github.com/test-user/' + name, description: null,
+        language: 'TypeScript', default_branch: 'main', updated_at: '2026-11-30T12:00:00Z',
+        stargazers_count: 0, forks_count: 0, owner: { login: 'test-user', avatar_url: 'https://example.test/avatar.png' },
+      })
+      return page === 1
+        ? jsonResponse([repo(1, 'first-repo')], { Link: '<https://api.github.com/user/repos?page=2>; rel="next"' })
+        : jsonResponse([repo(2, 'second-repo')])
+    }
+    throw new Error('Unexpected fetch: ' + url)
+  }
+
+  try {
+    const start = await worker.fetch(new Request('https://app.example.test/api/auth/github/start'), env)
+    assert.equal(start.status, 302)
+    const authorization = new URL(start.headers.get('Location'))
+    const state = authorization.searchParams.get('state')
+    const stateCookie = start.headers.get('Set-Cookie').match(/__Host-projectradar_oauth_state=([^;]+)/)?.[1]
+    assert.ok(state)
+    assert.ok(stateCookie)
+    const [cookieState, verifier] = stateCookie.split('.')
+    assert.equal(cookieState, state)
+    assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256')
+    assert.equal(authorization.searchParams.get('scope'), 'offline_access')
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_')
+    assert.equal(authorization.searchParams.get('code_challenge'), challenge)
+
+    const invalidCallback = await worker.fetch(new Request('https://app.example.test/api/auth/github/callback?code=test-code&state=wrong', {
+      headers: { Cookie: '__Host-projectradar_oauth_state=' + stateCookie },
+    }), env)
+    assert.match(invalidCallback.headers.get('Location'), /github=state_error/)
+
+    const callback = await worker.fetch(new Request('https://app.example.test/api/auth/github/callback?code=test-code&state=' + state, {
+      headers: { Cookie: '__Host-projectradar_oauth_state=' + stateCookie },
+    }), env)
+    assert.equal(callback.status, 302)
+    assert.match(callback.headers.get('Location'), /github=connected/)
+    assert.equal(exchangedVerifier, verifier)
+    const setCookies = callback.headers.get('Set-Cookie')
+    const sessionToken = setCookies.match(/__Host-projectradar_session=([^;,]+)/)?.[1]
+    assert.ok(sessionToken)
+    assert.match(setCookies, /HttpOnly/)
+    assert.match(setCookies, /Secure/)
+    assert.doesNotMatch(sessionToken, /ghu_test_access_token/)
+
+    const session = await worker.fetch(new Request('https://app.example.test/api/auth/session', {
+      headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
+    }), env)
+    assert.deepEqual(await session.json(), {
+      authenticated: true,
+      user: { login: 'test-user', avatar_url: 'https://example.test/avatar.png', name: 'Test User', html_url: 'https://github.com/test-user' },
+    })
+
+    const repositories = await worker.fetch(new Request('https://app.example.test/api/github/repos', {
+      headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
+    }), env)
+    const data = await repositories.json()
+    assert.deepEqual(data.repositories.map(repo => repo.full_name), ['test-user/first-repo', 'test-user/second-repo'])
+    assert.deepEqual(requestedPages, [1, 2])
+
+    const logout = await worker.fetch(new Request('https://app.example.test/api/auth/logout', { method: 'POST' }), env)
+    assert.equal(logout.status, 200)
+    assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
