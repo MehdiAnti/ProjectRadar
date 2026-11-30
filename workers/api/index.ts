@@ -268,6 +268,72 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     })) }, 200, headers)
   }
 
+
+  if (request.method === 'GET' && [
+    '/api/github/workflows', '/api/github/pulls', '/api/github/deployments', '/api/github/activity',
+  ].includes(path)) {
+    const result = await getSession(request, env)
+    if (!result.session) return json({ error: 'unauthenticated' }, 401, new Headers({ 'Set-Cookie': clearSessionCookie() }))
+
+    const fullName = url.searchParams.get('repo') ?? ''
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(fullName)) {
+      return json({ error: 'repository_required' }, 400)
+    }
+
+    const repositoryResponse = await githubFetch('/repos/' + fullName, result.session.accessToken)
+    if (!repositoryResponse.ok) {
+      return json({ error: repositoryResponse.status === 404 ? 'repository_not_found_or_not_accessible' : 'github_api_error' }, repositoryResponse.status === 404 ? 404 : 502)
+    }
+
+    const headers = new Headers()
+    if (result.cookie) headers.append('Set-Cookie', result.cookie)
+    const endpoint = path === '/api/github/workflows'
+      ? '/repos/' + fullName + '/actions/runs?per_page=20'
+      : path === '/api/github/pulls'
+        ? '/repos/' + fullName + '/pulls?state=all&sort=updated&direction=desc&per_page=20'
+        : path === '/api/github/deployments'
+          ? '/repos/' + fullName + '/deployments?per_page=10'
+          : '/repos/' + fullName + '/commits?per_page=20'
+
+    const response = await githubFetch(endpoint, result.session.accessToken)
+    if (!response.ok) {
+      const error = response.status === 403
+        ? 'github_permission_missing_or_rate_limited'
+        : response.status === 404
+          ? 'github_feature_unavailable'
+          : 'github_api_error'
+      return json({ error }, response.status === 403 ? 403 : 502, headers)
+    }
+
+    const data = await response.json() as Array<Record<string, unknown>> | { workflow_runs?: Array<Record<string, unknown>>; total_count?: number }
+    if (path === '/api/github/workflows') {
+      const runs = (data as { workflow_runs?: Array<Record<string, unknown>>; total_count?: number }).workflow_runs ?? []
+      return json({ repository: fullName, total_count: (data as { total_count?: number }).total_count ?? runs.length, runs }, 200, headers)
+    }
+    if (path === '/api/github/pulls') return json({ repository: fullName, pull_requests: data }, 200, headers)
+    if (path === '/api/github/deployments') {
+      const deployments = data as Array<Record<string, unknown>>
+      const recent = deployments.slice(0, 5)
+      const withStatuses = await Promise.all(recent.map(async deployment => {
+        const statusResponse = await githubFetch('/repos/' + fullName + '/deployments/' + deployment.id + '/statuses?per_page=1', result.session!.accessToken)
+        if (!statusResponse.ok) return { ...deployment, latest_status: null }
+        const statuses = await statusResponse.json() as Array<Record<string, unknown>>
+        return { ...deployment, latest_status: statuses[0] ?? null }
+      }))
+      return json({ repository: fullName, deployments: withStatuses }, 200, headers)
+    }
+    return json({
+      repository: fullName,
+      commits: (data as Array<Record<string, unknown>>).map(commit => ({
+        sha: commit.sha,
+        html_url: commit.html_url,
+        message: (commit.commit as { message?: string } | undefined)?.message,
+        author: (commit.author as { login?: string; avatar_url?: string } | null)?.login ?? (commit.commit as { author?: { name?: string } } | undefined)?.author?.name ?? 'Unknown',
+        date: (commit.commit as { author?: { date?: string } } | undefined)?.author?.date,
+      })),
+    }, 200, headers)
+  }
+
   return json({ error: 'not_found' }, 404)
 }
 
