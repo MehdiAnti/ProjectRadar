@@ -66,7 +66,7 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
     assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256')
     assert.equal(authorization.searchParams.get('scope'), 'offline_access')
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-    const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_')
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/=/g, '').replaceAll('+', '-').replaceAll('/', '_')
     assert.equal(authorization.searchParams.get('code_challenge'), challenge)
 
     const invalidCallback = await worker.fetch(new Request('https://app.example.test/api/auth/github/callback?code=test-code&state=wrong', {
