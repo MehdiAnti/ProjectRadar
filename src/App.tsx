@@ -126,10 +126,22 @@ function App() {
   }, [])
   const connectGithub = () => { window.location.assign('/api/auth/github/start') }
   const disconnectGithub = async () => {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
-    setGithubUser(null)
-    setRepositories([])
-    setApiError('')
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+      if (!response.ok) throw new Error('disconnect_failed')
+      setGithubUser(null)
+      setRepositories([])
+      setSelectedRepo('')
+      setWorkflowRuns([])
+      setPullRequests([])
+      setDeployments([])
+      setCommits([])
+      setMonitorError('')
+      setApiError('')
+      showNotice(fa ? 'اتصال GitHub قطع شد.' : 'GitHub disconnected and authorization revoked where possible.')
+    } catch {
+      showNotice(fa ? 'قطع اتصال ناموفق بود. دوباره تلاش کن.' : 'Could not disconnect. Please try again.')
+    }
   }
   return <div className={`app-shell ${theme}`} dir={fa ? 'rtl' : 'ltr'}>
     <aside className="sidebar">
