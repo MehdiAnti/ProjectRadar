@@ -25,7 +25,7 @@ Workflow runs, pull requests, deployments, health scoring, and activity cards re
 In GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**.
 
 1. Set the **Callback URL** to `http://localhost:8787/api/auth/github/callback` for local development. Add your deployed Worker callback URL later.
-2. Enable user authorization / OAuth for the app.
+2. Configure the GitHub App's **User authorization callback URL**. The optional “Request user authorization during installation” prompt is not required for this dashboard's explicit sign-in button.
 3. Give the app **Repository permissions → Metadata: Read-only**. Do not request write permissions for this read-only MVP.
 4. Install the app on your account and choose the repositories it may access. The API can only return repositories the app and signed-in user can both access.
 5. Copy the app's **Client ID** and generate a **Client secret**.
@@ -68,7 +68,7 @@ npx wrangler secret put SESSION_SECRET
 npm run deploy
 ```
 
-Set the production callback URL in the GitHub App settings to the exact value used for `GITHUB_REDIRECT_URI`. Deploying requires an authenticated Wrangler session and a configured Cloudflare account.
+Set the production callback URL in the GitHub App settings to the exact value used for `GITHUB_REDIRECT_URI`. `APP_ORIGIN` must be the same HTTPS origin that serves the Worker and its static assets (the `localhost` or custom domain), not the separate local Vite origin. Deploying requires an authenticated Wrangler session and a configured Cloudflare account.
 
 ## Security and known limitations
 
