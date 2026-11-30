@@ -41,7 +41,7 @@ npm install
 cp .dev.vars.example .dev.vars
 ```
 
-Edit `.dev.vars` with the Client ID and Client secret from your GitHub App. Keep `APP_ORIGIN=http://localhost:5173`, `GITHUB_REDIRECT_URI=http://localhost:8787/api/auth/github/callback`, and replace `SESSION_SECRET` with a random value of at least 32 bytes.
+Edit `.dev.vars` with the Client ID and Client secret from your GitHub App. Keep `APP_ORIGIN=http://localhost:5173`, `GITHUB_REDIRECT_URI=http://localhost:8787/api/auth/github/callback`, and replace `SESSION_SECRET` with a random value of at least 32 bytes (for example, generate one with `openssl rand -base64 32`).
 
 Run the automated Worker security test and build checks, then build the web assets once. Start the Worker and Vite in separate terminals:
 
@@ -57,7 +57,13 @@ Open `http://localhost:5173`. Vite proxies `/api/*` to the Worker on port 8787. 
 
 ## Deploy to Cloudflare Workers
 
-Set these Worker secrets (use your production callback and origin URLs):
+First authenticate Wrangler and deploy once to create the Worker:
+
+```bash
+npm run deploy
+```
+
+Use the resulting `workers.dev` or custom-domain origin to configure the production GitHub App callback as `https://YOUR-WORKER-DOMAIN/api/auth/github/callback`. Then set these secrets on the deployed Worker:
 
 ```bash
 npx wrangler secret put GITHUB_CLIENT_ID
@@ -65,10 +71,9 @@ npx wrangler secret put GITHUB_CLIENT_SECRET
 npx wrangler secret put GITHUB_REDIRECT_URI
 npx wrangler secret put APP_ORIGIN
 npx wrangler secret put SESSION_SECRET
-npm run deploy
 ```
 
-Set the production callback URL in the GitHub App settings to the exact value used for `GITHUB_REDIRECT_URI`. `APP_ORIGIN` must be the same HTTPS origin that serves the Worker and its static assets (the `workers.dev` or custom domain), not the separate local Vite origin. Deploying requires an authenticated Wrangler session and a configured Cloudflare account.
+`GITHUB_REDIRECT_URI` must exactly match a callback URL in the GitHub App settings. `APP_ORIGIN` must be the same HTTPS origin that serves the Worker and its static assets, not the separate local Vite origin. Deploying requires an authenticated Wrangler session and a configured Cloudflare account.
 
 ## Security and known limitations
 
