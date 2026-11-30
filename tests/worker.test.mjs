@@ -22,6 +22,11 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
 
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input)
+    if (url === 'https://api.github.com/applications/test-client-id/grant' && init.method === 'DELETE') {
+      assert.equal(new Headers(init.headers).get('Authorization'), 'Basic ' + btoa('test-client-id:test-client-secret'))
+      assert.equal(JSON.parse(init.body).access_token, 'ghu_test_access_token')
+      return new Response(null, { status: 204 })
+    }
     if (url === 'https://github.com/login/oauth/access_token') {
       const body = new URLSearchParams(init.body)
       exchangedVerifier = body.get('code_verifier')
@@ -146,9 +151,23 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
     }), env)
     assert.equal(missingRepo.status, 400)
 
-    const logout = await worker.fetch(new Request('https://app.example.test/api/auth/logout', { method: 'POST' }), env)
+    const logout = await worker.fetch(new Request('https://app.example.test/api/auth/logout', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://app.example.test',
+        Cookie: '__Host-projectradar_session=' + sessionToken,
+      },
+    }), env)
     assert.equal(logout.status, 200)
+    assert.deepEqual(await logout.json(), { ok: true, revoked: true })
     assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/)
+    assert.equal(logout.headers.get('Set-Cookie').includes('__Host-projectradar_oauth_state='), false)
+
+    const crossOriginLogout = await worker.fetch(new Request('https://app.example.test/api/auth/logout', {
+      method: 'POST',
+      headers: { Origin: 'https://attacker.example' },
+    }), env)
+    assert.equal(crossOriginLogout.status, 403)
   } finally {
     globalThis.fetch = originalFetch
   }
