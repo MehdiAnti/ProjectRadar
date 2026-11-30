@@ -9,9 +9,11 @@ A bilingual GitHub operations dashboard built with React, TypeScript, Vite, and 
 - Refresh-token rotation when GitHub returns expiring user access tokens
 - Authenticated GitHub profile and paginated repository listing
 - Live repository search, visibility filter, refresh, and connection status
+- Live GitHub Actions workflow runs, pull requests, deployments and commit activity for a selected repository
+- Health summary derived from actual recent workflow conclusions (not a synthetic score)
 - English/Persian UI and light/dark themes
 
-Workflow runs, pull requests, deployments, health scoring, and activity cards remain demo placeholders until their API endpoints are implemented. The repository count is live only after GitHub is connected.
+Workflow runs, pull requests, deployments, commit activity, and the basic health summary are loaded live for the selected repository. Health counts reflect only the recent workflow runs returned by GitHub; they are not a full reliability score. Cloud provider deployment integrations and cross-repository aggregated analytics are not implemented.
 
 ## Stack
 
@@ -27,8 +29,8 @@ In GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub
 1. For local development, set the callback URL to `http://localhost:8787/api/auth/github/callback`. Add the production callback URL after the first Cloudflare deployment.
 2. Configure the GitHub App's **User authorization callback URL**. The optional “Request user authorization during installation” prompt is not required for this dashboard's explicit sign-in button.
 3. Give the app **Repository permissions → Metadata: Read-only**. Do not request write permissions for this read-only MVP.
-4. Install the app on your account and choose the repositories it may access. The API can only return repositories the app and signed-in user can both access.
-5. Copy the app's **Client ID** and generate a **Client secret**.
+4. Set repository permissions to **Actions: Read-only**, **Contents: Read-only**, **Deployments: Read-only**, **Metadata: Read-only**, and **Pull requests: Read-only**. These are required for the live monitoring views. Save the permission changes and approve the updated permissions for the installed app.\n5. Install the app on your account and choose the repositories it may access. The API can only return repositories the app and signed-in user can both access.
+6. Copy the app's **Client ID** and generate a **Client secret**.
 
 GitHub App user tokens use fine-grained app permissions, not OAuth scopes. ProjectRadar requests `offline_access` only to receive expiring access tokens and refresh tokens. It also uses PKCE (S256) and validates the OAuth state cookie.
 
