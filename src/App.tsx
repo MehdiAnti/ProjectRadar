@@ -2,13 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Boxes, Check, ChevronDown,
   Clock3, Cloud, Command, GitBranch, GitCommitHorizontal, GitPullRequest,
-  LayoutDashboard, ListFilter, Moon, MoreHorizontal, Plus, RefreshCw, Search,
+  LayoutDashboard, ListFilter, Moon, MoreHorizontal, RefreshCw, Search,
   Settings2, ShieldCheck, Sun, Workflow, X, Zap, Languages, Github,
   ExternalLink, CircleDot, AlertTriangle,
 } from 'lucide-react'
 
 type Locale = 'en' | 'fa'
-type Status = 'Healthy' | 'Attention' | 'Failed' | 'Running'
 type GithubRepository = { id: number; name: string; full_name: string; private: boolean; html_url: string; description: string | null; language: string | null; default_branch: string; updated_at: string; stargazers_count: number; forks_count: number; owner: { login: string; avatar_url: string } }
 type GithubUser = { login: string; name: string | null; avatar_url: string; html_url: string }
 const runs = [
@@ -110,7 +109,7 @@ function App() {
     <main className="main-area">
       <header className="topbar"><div className="breadcrumbs"><span>{t.command}</span><span className="crumb-slash">/</span><b>{title}</b></div><div className="top-actions"><label className="search-box"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t.search}/><kbd>⌘ K</kbd></label><button className="icon-btn" aria-label="Notifications" onClick={() => showNotice('You are all caught up!')}><Bell size={17}/><i className="notification-dot"/></button><span className="top-divider"/><button className="icon-btn" aria-label="Toggle theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button><button className="locale-btn" onClick={() => setLocale(fa ? 'en' : 'fa')}><Languages size={16}/>{fa ? 'EN' : 'فا'}</button></div></header>
       <div className="content">
-        <div className="page-heading"><div><div className="eyebrow"><span className="live-dot"/> {githubUser ? (fa ? 'اتصال GitHub برقرار است' : 'GitHub connected') : (fa ? 'اتصال GitHub برقرار نیست' : 'GitHub not connected')}</div><h1>{active === 'overview' ? t.greeting : title}</h1><p>{active === 'overview' ? t.subtitle : fa ? 'وضعیت و جزئیات پروژه‌ها را مدیریت و بررسی کن.' : 'Monitor and manage your engineering workspace.'}</p></div><div className="heading-actions"><span className="demo-tag"><CircleDot size={11}/>{githubUser ? 'GITHUB LIVE' : t.demo}</span>{githubUser ? <button className="primary-btn" onClick={loadRepositories} disabled={repoLoading}><RefreshCw size={15}/>{repoLoading ? '…' : t.refresh}</button> : <button className="primary-btn" onClick={connectGithub} disabled={authLoading}><Github size={15}/>{authLoading ? '…' : t.connectGithub}</button>}</div></div>
+        <div className="page-heading"><div><div className="eyebrow"><span className="live-dot"/> {githubUser ? (fa ? 'اتصال GitHub برقرار است' : 'GitHub connected') : (fa ? 'اتصال GitHub برقرار نیست' : 'GitHub not connected')}</div><h1>{active === 'overview' ? t.greeting : title}</h1><p>{active === 'overview' ? t.subtitle : fa ? 'وضعیت و جزئیات پروژه‌ها را مدیریت و بررسی کن.' : 'Monitor and manage your engineering workspace.'}</p></div><div className="heading-actions"><span className="demo-tag"><CircleDot size={11}/>{githubUser ? 'REPOS LIVE' : t.demo}</span>{githubUser ? <button className="primary-btn" onClick={loadRepositories} disabled={repoLoading}><RefreshCw size={15}/>{repoLoading ? '…' : t.refresh}</button> : <button className="primary-btn" onClick={connectGithub} disabled={authLoading}><Github size={15}/>{authLoading ? '…' : t.connectGithub}</button>}</div></div>
         {active === 'overview' || active === 'reports' ? <>
           <section className="stats-grid">
             <Stat icon={Boxes} label={t.totalRepos} value={githubUser ? String(repositories.length) : '—'} change={githubUser ? '' : '—'} trend="up" detail={githubUser ? (fa ? 'مخازن قابل دسترسی' : 'Accessible repositories') : (fa ? 'پس از اتصال GitHub' : 'Connect GitHub to load')}/>
