@@ -65,6 +65,7 @@ function App() {
       const data = await response.json() as { repositories: GithubRepository[] }
       setRepositories(data.repositories)
     } catch (error) {
+      if (error instanceof Error && error.message === 'unauthenticated') setGithubUser(null)
       setApiError(error instanceof Error && error.message === 'unauthenticated' ? 'unauthenticated' : 'load_failed')
     } finally {
       setRepoLoading(false)
