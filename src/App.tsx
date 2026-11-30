@@ -129,6 +129,7 @@ function App() {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
       if (!response.ok) throw new Error('disconnect_failed')
+      const result = await response.json() as { revoked?: boolean }
       setGithubUser(null)
       setRepositories([])
       setSelectedRepo('')
@@ -138,7 +139,9 @@ function App() {
       setCommits([])
       setMonitorError('')
       setApiError('')
-      showNotice(fa ? 'اتصال GitHub قطع شد.' : 'GitHub disconnected and authorization revoked where possible.')
+      showNotice(result.revoked
+        ? (fa ? 'اتصال و مجوز GitHub لغو شد.' : 'GitHub disconnected and authorization revoked.')
+        : (fa ? 'نشست محلی پاک شد؛ لغو مجوز GitHub تأیید نشد. دسترسی برنامه را از تنظیمات GitHub هم لغو کن.' : 'Local session cleared, but GitHub revocation was not confirmed. Revoke the app access in GitHub settings too.'))
     } catch {
       showNotice(fa ? 'قطع اتصال ناموفق بود. دوباره تلاش کن.' : 'Could not disconnect. Please try again.')
     }
