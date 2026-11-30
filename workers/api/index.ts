@@ -147,11 +147,6 @@ async function githubFetch(path: string, accessToken: string): Promise<Response>
   })
 }
 
-function appRedirect(env: Env, result?: string): Response {
-  const target = new URL('/', env.APP_ORIGIN)
-  if (result) target.searchParams.set('github', result)
-  return Response.redirect(target.toString(), 302)
-}
 
 async function handleApi(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
@@ -161,7 +156,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   }
 
   if (request.method === 'GET' && path === '/api/auth/github/start') {
-    if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.GITHUB_REDIRECT_URI || !env.SESSION_SECRET || !env.APP_ORIGIN) {
+    if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.GITHUB_REDIRECT_URI || !env.APP_ORIGIN || !env.SESSION_SECRET || encoder.encode(env.SESSION_SECRET).length < 32) {
       return json({ error: 'github_auth_not_configured' }, 503)
     }
     const state = base64Url(crypto.getRandomValues(new Uint8Array(32)))
