@@ -451,7 +451,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
         if (!pageItems.length || pageItems.some(item => typeof item.created_at === 'string' && Date.parse(item.created_at) < since)) hasNextPage = false
       }
       if (hasNextPage) complete = false
-      const recent = today.slice(0, 10)
+      const recent = (data as Array<Record<string, unknown>>).slice(0, 10)
       const withStatuses = await Promise.all(recent.slice(0, 5).map(async deployment => {
         const statusResponse = await githubFetch('/repos/' + fullName + '/deployments/' + deployment.id + '/statuses?per_page=1', result.session!.accessToken)
         if (!statusResponse.ok) return { ...deployment, latest_status: null }
