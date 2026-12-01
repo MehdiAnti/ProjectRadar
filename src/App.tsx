@@ -106,7 +106,13 @@ function App() {
     const params = new URLSearchParams(window.location.search)
     const result = params.get('github')
     if (result) {
-      const messages: Record<string, string> = { connected: 'GitHub connected successfully.', state_error: 'GitHub sign-in state check failed. Please try again.', authorization_failed: 'GitHub authorization failed.' }
+      const messages: Record<string, string> = {
+        connected: 'GitHub connected successfully.',
+        state_error: 'GitHub sign-in state check failed. Please try again.',
+        installation_failed: 'GitHub installation was not completed. Please try again.',
+        installation_not_accessible: 'This GitHub installation is not accessible to the authorized account. Check the selected account and try again.',
+        authorization_failed: 'GitHub authorization failed.',
+      }
       showNotice(messages[result] ?? 'GitHub connection returned an unexpected result.')
       window.history.replaceState({}, '', window.location.pathname)
     }
