@@ -76,7 +76,7 @@ async function decryptSession(value: string, secret: string): Promise<Session | 
     const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: payload.slice(0, 12) }, key, payload.slice(12))
     const session = JSON.parse(decoder.decode(decrypted)) as Session
     if (typeof session.accessToken !== 'string' || typeof session.expiresAt !== 'number'
-      || typeof session.installationId !== 'string' || !/^\\d+$/.test(session.installationId)) return null
+      || typeof session.installationId !== 'string' || !/^\d+$/.test(session.installationId)) return null
     return session
   } catch {
     return null
@@ -218,7 +218,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     const [expectedState, codeVerifier] = savedState?.split('.') ?? []
     const headers = new Headers({ 'Cache-Control': 'no-store' })
     if (!state || !expectedState || !codeVerifier || state !== expectedState
-      || !/^\\d+$/.test(installationId) || !Number.isSafeInteger(Number(installationId))
+      || !/^\d+$/.test(installationId) || !Number.isSafeInteger(Number(installationId))
       || !['install', 'update'].includes(setupAction ?? '')) {
       headers.append('Set-Cookie', clearStateCookie())
       headers.set('Location', new URL('/?github=installation_failed', env.APP_ORIGIN).toString())
@@ -245,7 +245,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     const headers = new Headers({ 'Cache-Control': 'no-store' })
     headers.append('Set-Cookie', clearStateCookie())
     if (!code || !state || !expectedState || !codeVerifier || !installationId
-      || state !== expectedState || !/^\\d+$/.test(installationId)) {
+      || state !== expectedState || !/^\d+$/.test(installationId)) {
       headers.append('Set-Cookie', clearSessionCookie())
       headers.set('Location', new URL('/?github=state_error', env.APP_ORIGIN).toString())
       return new Response(null, { status: 302, headers })
