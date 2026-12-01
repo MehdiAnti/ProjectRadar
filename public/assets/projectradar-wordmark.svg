@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="385" height="174" viewBox="0 0 385 174" role="img" aria-labelledby="title">
+  <title id="title">Metiu ProjectRadar</title>
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2369eb"/>
+      <stop offset="1" stop-color="#2da8ff"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#blue)" font-family="Inter, 'Google Sans', Arial, sans-serif">
+    <text x="12" y="69" font-size="61" font-weight="800" letter-spacing="-2.5">Metiu</text>
+    <text x="12" y="143" font-size="39" font-weight="700" letter-spacing="-1.2">ProjectRadar</text>
+  </g>
+</svg>
