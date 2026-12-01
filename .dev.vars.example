@@ -1,5 +1,6 @@
 # Copy to .dev.vars (never commit real credentials)
 GITHUB_CLIENT_ID=your_github_app_client_id
+GITHUB_APP_SLUG=your_github_app_slug
 GITHUB_CLIENT_SECRET=your_github_app_client_secret
 GITHUB_REDIRECT_URI=http://localhost:8787/api/auth/github/callback
 APP_ORIGIN=http://localhost:5173
