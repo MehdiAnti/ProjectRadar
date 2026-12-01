@@ -50,15 +50,15 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
     if (url === 'https://api.github.com/repos/test-user/first-repo') {
       return jsonResponse({ full_name: 'test-user/first-repo' })
     }
+    if (url === 'https://api.github.com/repos/test-user/first-repo/actions/runs?per_page=1') return jsonResponse({ total_count: 1, workflow_runs: [{ id: 7, name: 'CI', status: 'completed', conclusion: 'success' }] })
+    if (url === 'https://api.github.com/repos/test-user/second-repo/actions/runs?per_page=1') return jsonResponse({ total_count: 1, workflow_runs: [{ id: 8, name: 'CI', status: 'completed', conclusion: 'failure' }] })
     if (url === 'https://api.github.com/repos/test-user/first-repo/actions/runs?per_page=20') {
       return jsonResponse({ total_count: 1, workflow_runs: [{ id: 7, name: 'CI', status: 'completed', conclusion: 'success' }] })
     }
     if (url === 'https://api.github.com/repos/test-user/first-repo/pulls?state=all&sort=updated&direction=desc&per_page=20') {
       return jsonResponse([{ number: 12, title: 'Improve dashboard', state: 'open' }])
     }
-    if (url === 'https://api.github.com/repos/test-user/first-repo/deployments?per_page=10') {
-      return jsonResponse([{ id: 31, environment: 'production', task: 'deploy', sha: 'abc123' }])
-    }
+    if (url === 'https://api.github.com/repos/test-user/first-repo/deployments?per_page=100&page=1') return jsonResponse([{ id: 31, environment: 'production', task: 'deploy', sha: 'abc123', created_at: '2026-11-30T12:00:00Z' }])
     if (url === 'https://api.github.com/repos/test-user/first-repo/deployments/31/statuses?per_page=1') {
       return jsonResponse([{ state: 'success', environment_url: 'https://example.test' }])
     }
@@ -158,10 +158,22 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
     }), env)
     assert.equal((await pulls.json()).pull_requests[0].number, 12)
 
-    const deployments = await worker.fetch(new Request('https://app.example.test/api/github/deployments?repo=' + monitoredRepo, {
+    const deployments = await worker.fetch(new Request('https://app.example.test/api/github/deployments?repo=' + monitoredRepo + '&since=2026-11-30T00%3A00%3A00.000Z', {
       headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
     }), env)
-    assert.equal((await deployments.json()).deployments[0].latest_status.state, 'success')
+    const deploymentData = await deployments.json()
+    assert.equal(deploymentData.deployments[0].latest_status.state, 'success')
+    assert.equal(deploymentData.today_count, 1)
+    assert.equal(deploymentData.today_complete, true)
+
+    const health = await worker.fetch(new Request('https://app.example.test/api/github/health', {
+      headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
+    }), env)
+    const healthData = await health.json()
+    assert.equal(healthData.total, 2)
+    assert.equal(healthData.healthy, 1)
+    assert.equal(healthData.failing, 1)
+    assert.equal(healthData.unknown, 0)
 
     const activity = await worker.fetch(new Request('https://app.example.test/api/github/activity?repo=' + monitoredRepo, {
       headers: { Cookie: '__Host-projectradar_session=' + sessionToken },

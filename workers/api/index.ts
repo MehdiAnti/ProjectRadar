@@ -349,6 +349,36 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   }
 
 
+  if (request.method === 'GET' && path === '/api/github/health') {
+    const result = await getSession(request, env)
+    if (!result.session) return json({ error: 'unauthenticated' }, 401, new Headers({ 'Set-Cookie': clearSessionCookie() }))
+    const listed = await listInstallationRepositories(result.session.installationId, result.session.accessToken)
+    if (!listed.repositories) return json({ error: 'github_installation_unavailable' }, listed.response?.status === 403 ? 403 : 502)
+    const repositories: Array<{ full_name: string; status: 'healthy' | 'failing' | 'unknown'; latest_run: { name?: unknown; html_url?: unknown; conclusion?: unknown; created_at?: unknown } | null }> = []
+    for (let offset = 0; offset < listed.repositories.length; offset += 10) {
+      const batch = listed.repositories.slice(offset, offset + 10)
+      const results = await Promise.all(batch.map(async repo => {
+        const response = await githubFetch('/repos/' + repo.full_name + '/actions/runs?per_page=1', result.session!.accessToken)
+        if (!response.ok) return { full_name: String(repo.full_name), status: 'unknown' as const, latest_run: null }
+        const data = await response.json() as { workflow_runs?: Array<Record<string, unknown>> }
+        const latest = data.workflow_runs?.[0]
+        const status = latest?.conclusion === 'success' ? 'healthy'
+          : latest?.conclusion === 'failure' ? 'failing' : 'unknown'
+        return { full_name: String(repo.full_name), status: status as 'healthy' | 'failing' | 'unknown', latest_run: latest ? { name: latest.name, html_url: latest.html_url, conclusion: latest.conclusion, created_at: latest.created_at } : null }
+      }))
+      repositories.push(...results)
+    }
+    const headers = new Headers()
+    if (result.cookie) headers.append('Set-Cookie', result.cookie)
+    return json({
+      total: repositories.length,
+      healthy: repositories.filter(repo => repo.status === 'healthy').length,
+      failing: repositories.filter(repo => repo.status === 'failing').length,
+      unknown: repositories.filter(repo => repo.status === 'unknown').length,
+      repositories,
+    }, 200, headers)
+  }
+
   if (request.method === 'GET' && [
     '/api/github/workflows', '/api/github/pulls', '/api/github/deployments', '/api/github/activity',
   ].includes(path)) {
@@ -375,12 +405,16 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
 
     const headers = new Headers()
     if (result.cookie) headers.append('Set-Cookie', result.cookie)
+    const sinceValue = url.searchParams.get('since')
+    const since = sinceValue ? Date.parse(sinceValue) : NaN
+    if (path === '/api/github/deployments' && (!sinceValue || !Number.isFinite(since))) return json({ error: 'valid_since_required' }, 400, headers)
+
     const endpoint = path === '/api/github/workflows'
       ? '/repos/' + fullName + '/actions/runs?per_page=20'
       : path === '/api/github/pulls'
         ? '/repos/' + fullName + '/pulls?state=all&sort=updated&direction=desc&per_page=20'
         : path === '/api/github/deployments'
-          ? '/repos/' + fullName + '/deployments?per_page=10'
+          ? '/repos/' + fullName + '/deployments?per_page=100&page=1'
           : '/repos/' + fullName + '/commits?per_page=20'
 
     const response = await githubFetch(endpoint, result.session.accessToken)
@@ -400,15 +434,32 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     }
     if (path === '/api/github/pulls') return json({ repository: fullName, pull_requests: data }, 200, headers)
     if (path === '/api/github/deployments') {
-      const deployments = data as Array<Record<string, unknown>>
-      const recent = deployments.slice(0, 5)
-      const withStatuses = await Promise.all(recent.map(async deployment => {
+      const today = (data as Array<Record<string, unknown>>).filter(item =>
+        typeof item.created_at === 'string' && Date.parse(item.created_at) >= since,
+      )
+      let page = 1
+      let hasNextPage = Boolean(response.headers.get('Link')?.includes('rel="next"'))
+      if ((data as Array<Record<string, unknown>>).some(item => typeof item.created_at === 'string' && Date.parse(item.created_at) < since)) hasNextPage = false
+      let complete = true
+      while (hasNextPage && page < 10) {
+        page += 1
+        const pageResponse = await githubFetch('/repos/' + fullName + '/deployments?per_page=100&page=' + page, result.session!.accessToken)
+        if (!pageResponse.ok) { complete = false; break }
+        const pageItems = await pageResponse.json() as Array<Record<string, unknown>>
+        today.push(...pageItems.filter(item => typeof item.created_at === 'string' && Date.parse(item.created_at) >= since))
+        hasNextPage = Boolean(pageResponse.headers.get('Link')?.includes('rel="next"'))
+        if (!pageItems.length || pageItems.some(item => typeof item.created_at === 'string' && Date.parse(item.created_at) < since)) hasNextPage = false
+      }
+      if (hasNextPage) complete = false
+      const recent = (data as Array<Record<string, unknown>>).slice(0, 10)
+      const withStatuses = await Promise.all(recent.slice(0, 5).map(async deployment => {
         const statusResponse = await githubFetch('/repos/' + fullName + '/deployments/' + deployment.id + '/statuses?per_page=1', result.session!.accessToken)
         if (!statusResponse.ok) return { ...deployment, latest_status: null }
         const statuses = await statusResponse.json() as Array<Record<string, unknown>>
         return { ...deployment, latest_status: statuses[0] ?? null }
       }))
-      return json({ repository: fullName, deployments: withStatuses }, 200, headers)
+      const deployments = recent.map(item => withStatuses.find(value => value.id === item.id) ?? { ...item, latest_status: null })
+      return json({ repository: fullName, deployments, today_count: today.length, today_complete: complete }, 200, headers)
     }
     return json({
       repository: fullName,
