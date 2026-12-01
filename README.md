@@ -46,7 +46,7 @@ npm install
 cp .dev.vars.example .dev.vars
 ```
 
-Edit `.dev.vars` with the Client ID and Client secret from your GitHub App. Keep `APP_ORIGIN=http://localhost:5173`, `GITHUB_REDIRECT_URI=http://localhost:8787/api/auth/github/callback`, and replace `SESSION_SECRET` with a random value of at least 32 bytes (for example, generate one with `openssl rand -base64 32`).
+Edit `.dev.vars` with the GitHub App Client ID, Client secret, and exact app slug. Keep `APP_ORIGIN=http://localhost:5173`, `GITHUB_REDIRECT_URI=http://localhost:8787/api/auth/github/callback`, and replace `SESSION_SECRET` with a random value of at least 32 bytes (for example, generate one with `openssl rand -base64 32`).
 
 Run the automated Worker security test and build checks, then build the web assets once. Start the Worker and Vite in separate terminals:
 
@@ -102,6 +102,7 @@ In Cloudflare, open **Workers & Pages → project-radar → Settings → Variabl
 | Name | Type | Value |
 | --- | --- | --- |
 | `GITHUB_CLIENT_ID` | Variable | GitHub App Client ID |
+| `GITHUB_APP_SLUG` | Variable | Exact GitHub App slug |
 | `GITHUB_REDIRECT_URI` | Variable | Exact callback URL from step 4 |
 | `APP_ORIGIN` | Variable | `http://localhost:8787` |
 | `GITHUB_CLIENT_SECRET` | Secret | GitHub App Client secret |
