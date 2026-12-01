@@ -27,8 +27,8 @@ Workflow runs, pull requests, deployments, commit activity, and the basic health
 
 In GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**.
 
-1. Set the **User authorization callback URL** to `http://localhost:8787/api/auth/github/callback` for local development and to `https://project-radar.mehdioffset.workers.dev/api/auth/github/callback` in production.
-2. Set the **Setup URL** to `http://localhost:8787/api/auth/github/setup` locally and to `https://project-radar.mehdioffset.workers.dev/api/auth/github/setup` in production.
+1. Set the **User authorization callback URL** to `http://localhost:8787/api/auth/github/callback` for local development and to `https://project-radar.<your-subdomain>.workers.dev/api/auth/github/callback` in production.
+2. Set the **Setup URL** to `http://localhost:8787/api/auth/github/setup` locally and to `https://project-radar.<your-subdomain>.workers.dev/api/auth/github/setup` in production.
 3. Leave **Request user authorization (OAuth) during installation** disabled. ProjectRadar first validates the installation ID at its Setup URL, then starts OAuth with PKCE.
 4. Give the app **Repository permissions → Metadata: Read-only**. Do not request write permissions for this read-only MVP.
 5. Set repository permissions to **Actions: Read-only**, **Contents: Read-only**, **Deployments: Read-only**, **Metadata: Read-only**, and **Pull requests: Read-only**. Save the permission changes and approve the updated permissions for existing installations.
@@ -46,7 +46,7 @@ npm install
 cp .dev.vars.example .dev.vars
 ```
 
-Edit `.dev.vars` with the Client ID and Client secret from your GitHub App. Keep `APP_ORIGIN=http://localhost:5173`, `GITHUB_REDIRECT_URI=http://localhost:8787/api/auth/github/callback`, and replace `SESSION_SECRET` with a random value of at least 32 bytes (for example, generate one with `openssl rand -base64 32`).
+Edit `.dev.vars` with the GitHub App Client ID, Client secret, and exact app slug. Keep `APP_ORIGIN=http://localhost:5173`, `GITHUB_REDIRECT_URI=http://localhost:8787/api/auth/github/callback`, and replace `SESSION_SECRET` with a random value of at least 32 bytes (for example, generate one with `openssl rand -base64 32`).
 
 Run the automated Worker security test and build checks, then build the web assets once. Start the Worker and Vite in separate terminals:
 
@@ -102,6 +102,7 @@ In Cloudflare, open **Workers & Pages → project-radar → Settings → Variabl
 | Name | Type | Value |
 | --- | --- | --- |
 | `GITHUB_CLIENT_ID` | Variable | GitHub App Client ID |
+| `GITHUB_APP_SLUG` | Variable | Exact GitHub App slug |
 | `GITHUB_REDIRECT_URI` | Variable | Exact callback URL from step 4 |
 | `APP_ORIGIN` | Variable | `https://project-radar.<your-subdomain>.workers.dev` |
 | `GITHUB_CLIENT_SECRET` | Secret | GitHub App Client secret |
