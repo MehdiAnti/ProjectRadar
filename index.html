@@ -13,11 +13,16 @@
       if (location.hostname === 'mehdianti.github.io') {
         const pagesPrefix = '/ProjectRadar';
         if (location.pathname === pagesPrefix || location.pathname.startsWith(pagesPrefix + '/')) {
-          const destination = new URL('http://localhost:8787');
-          destination.pathname = location.pathname.slice(pagesPrefix.length) || '/';
-          destination.search = location.search;
-          destination.hash = location.hash;
-          location.replace(destination.href);
+          const workerOrigin = '%VITE_WORKER_ORIGIN%';
+          if (workerOrigin.startsWith('https://')) {
+            const destination = new URL(
+              location.pathname.slice(pagesPrefix.length) || '/',
+              workerOrigin,
+            );
+            destination.search = location.search;
+            destination.hash = location.hash;
+            location.replace(destination.href);
+          }
         }
       }
     </script>
