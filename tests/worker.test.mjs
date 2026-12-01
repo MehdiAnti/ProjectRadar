@@ -20,6 +20,7 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
   const originalFetch = globalThis.fetch
   const requestedPages = []
   let exchangedVerifier = ''
+  let installationSlug = 'project-radar'
 
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input)
@@ -40,7 +41,7 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
       })
     }
     if (url === 'https://api.github.com/user/installations?per_page=100&page=1') {
-      return jsonResponse({ installations: [{ id: 12345, app_slug: 'project-radar' }] })
+      return jsonResponse({ installations: [{ id: 12345, app_slug: installationSlug }] })
     }
     if (url === 'https://api.github.com/user') {
       assert.match(new Headers(init.headers).get('Authorization'), /^Bearer ghu_test_access_token$/)
@@ -167,6 +168,11 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
     }), env)
     assert.equal((await activity.json()).commits[0].message, 'Add monitoring')
 
+    const outsideInstallation = await worker.fetch(new Request('https://app.example.test/api/github/workflows?repo=test-user%2Fnot-installed', {
+      headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
+    }), env)
+    assert.equal(outsideInstallation.status, 404)
+
     const missingRepo = await worker.fetch(new Request('https://app.example.test/api/github/workflows', {
       headers: { Cookie: '__Host-projectradar_session=' + sessionToken },
     }), env)
@@ -192,6 +198,20 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
     }), env)
     assert.equal(crossOriginLogout.status, 403)
     assert.equal(crossOriginLogout.headers.getSetCookie().length, 0)
+
+    installationSlug = 'different-app'
+    const secondStart = await worker.fetch(new Request('https://app.example.test/api/auth/github/start'), env)
+    const secondState = new URL(secondStart.headers.get('Location')).searchParams.get('state')
+    const secondCookie = secondStart.headers.get('Set-Cookie').match(/__Host-projectradar_oauth_state=([^;]+)/)?.[1]
+    const secondSetup = await worker.fetch(new Request('https://app.example.test/api/auth/github/setup?installation_id=12345&setup_action=install&state=' + secondState, {
+      headers: { Cookie: '__Host-projectradar_oauth_state=' + secondCookie },
+    }), env)
+    const secondOAuthCookie = secondSetup.headers.get('Set-Cookie').match(/__Host-projectradar_oauth_state=([^;]+)/)?.[1]
+    const rejectedInstallation = await worker.fetch(new Request('https://app.example.test/api/auth/github/callback?code=test-code&state=' + secondState, {
+      headers: { Cookie: '__Host-projectradar_oauth_state=' + secondOAuthCookie },
+    }), env)
+    assert.match(rejectedInstallation.headers.get('Location'), /github=installation_not_accessible/)
+    assert.equal(rejectedInstallation.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-projectradar_session=')), false)
   } finally {
     globalThis.fetch = originalFetch
   }
