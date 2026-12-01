@@ -10,3 +10,26 @@
 .app-shell[dir=rtl] .notifications-panel{right:auto;left:110px}.app-shell[dir=rtl] .confirm-actions{justify-content:flex-start}
 @media(max-width:600px){.notifications-panel{right:12px;top:50px}.app-shell[dir=rtl] .notifications-panel{left:12px;right:auto}.settings-content{padding:4px 12px 18px}}
 .disconnect-settings-links{display:grid;gap:8px;margin-top:14px}.disconnect-settings-links a{width:fit-content;color:#a994ff;font-size:11px;text-decoration:underline;text-underline-offset:3px}.light .disconnect-settings-links a{color:#7051d6}.disconnect-settings-links a:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}
+
+/* Theme-aware commit activity and readable links */
+.app-shell{color-scheme:dark;--accent:#b9a7ff;--accent-soft:#30284a;--link:#c9bcff;--danger:#f08b8b;--danger-soft:#40272b;--danger-border:#754044;--separator:#555}
+.app-shell.light{color-scheme:light;--accent:#6747c7;--accent-soft:#f0ebff;--link:#6040bd;--danger:#b42332;--danger-soft:#fcebec;--danger-border:#e7a5ab;--separator:#a3a8b3}
+.activity-icon.commit{background:var(--accent-soft);color:var(--accent)}
+.activity-copy b a{color:var(--text);text-decoration:none}
+.activity-copy b a:hover{color:var(--link);text-decoration:underline;text-underline-offset:3px}
+.activity-copy b a:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
+.text-link,.panel-footer button,.usage-card button{color:var(--link)}
+.crumb-slash,.footer-sep,.page-footer b{color:var(--separator)}
+.nav-label{color:var(--muted)}
+.confirm-icon{background:var(--danger-soft);color:var(--danger)}
+.danger-btn{color:var(--danger);border-color:var(--danger-border)}
+.notification-item>svg,.profile-action:hover{color:var(--danger)}
+.repo-name a:hover{color:var(--link)}
+.repo-name b{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:600px){
+  .table-head,.repo-row{grid-template-columns:minmax(0,1fr) auto;column-gap:10px}
+  .repo-name{min-width:0}
+  .repo-name>div+div{overflow:hidden}
+  .repo-name b{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .repo-row>div:nth-child(2),.table-head span:nth-child(2){justify-self:end}
+}
