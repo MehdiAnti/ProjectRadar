@@ -93,6 +93,12 @@ In the GitHub App settings, add this exact production **User authorization callb
 http://localhost:8787/api/auth/github/callback
 ```
 
+Also set the GitHub App **Setup URL** to:
+
+```text
+http://localhost:8787/api/auth/github/setup
+```
+
 Replace the example host with the exact `localhost` URL Cloudflare assigned. Do not use a wildcard callback URL.
 
 ### 5. Configure Worker variables and secrets
