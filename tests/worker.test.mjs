@@ -215,7 +215,7 @@ test('GitHub OAuth uses state and PKCE, stores an encrypted session, and paginat
     const secondStart = await worker.fetch(new Request('https://app.example.test/api/auth/github/start'), env)
     const secondState = new URL(secondStart.headers.get('Location')).searchParams.get('state')
     const secondCookie = secondStart.headers.get('Set-Cookie').match(/__Host-projectradar_oauth_state=([^;]+)/)?.[1]
-    const secondSetup = await worker.fetch(new Request('https://app.example.test/api/auth/github/setup?installation_id=12345&setup_action=install&state=' + secondState, {
+    const secondSetup = await worker.fetch(new Request('https://app.example.test/api/auth/github/setup?installation_id=12345&setup_action=update&state=' + secondState, {
       headers: { Cookie: '__Host-projectradar_oauth_state=' + secondCookie },
     }), env)
     const secondOAuthCookie = secondSetup.headers.get('Set-Cookie').match(/__Host-projectradar_oauth_state=([^;]+)/)?.[1]
