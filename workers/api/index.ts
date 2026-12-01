@@ -354,17 +354,17 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     if (!result.session) return json({ error: 'unauthenticated' }, 401, new Headers({ 'Set-Cookie': clearSessionCookie() }))
     const listed = await listInstallationRepositories(result.session.installationId, result.session.accessToken)
     if (!listed.repositories) return json({ error: 'github_installation_unavailable' }, listed.response?.status === 403 ? 403 : 502)
-    const repositories: Array<{ full_name: string; status: 'healthy' | 'failing' | 'unknown' }> = []
+    const repositories: Array<{ full_name: string; status: 'healthy' | 'failing' | 'unknown'; latest_run: { name?: unknown; html_url?: unknown; conclusion?: unknown; created_at?: unknown } | null }> = []
     for (let offset = 0; offset < listed.repositories.length; offset += 10) {
       const batch = listed.repositories.slice(offset, offset + 10)
       const results = await Promise.all(batch.map(async repo => {
         const response = await githubFetch('/repos/' + repo.full_name + '/actions/runs?per_page=1', result.session!.accessToken)
-        if (!response.ok) return { full_name: String(repo.full_name), status: 'unknown' as const }
+        if (!response.ok) return { full_name: String(repo.full_name), status: 'unknown' as const, latest_run: null }
         const data = await response.json() as { workflow_runs?: Array<Record<string, unknown>> }
         const latest = data.workflow_runs?.[0]
         const status = latest?.conclusion === 'success' ? 'healthy'
           : latest?.conclusion === 'failure' ? 'failing' : 'unknown'
-        return { full_name: String(repo.full_name), status: status as 'healthy' | 'failing' | 'unknown' }
+        return { full_name: String(repo.full_name), status: status as 'healthy' | 'failing' | 'unknown', latest_run: latest ? { name: latest.name, html_url: latest.html_url, conclusion: latest.conclusion, created_at: latest.created_at } : null }
       }))
       repositories.push(...results)
     }
