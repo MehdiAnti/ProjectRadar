@@ -27,8 +27,8 @@ Workflow runs, pull requests, deployments, commit activity, and the basic health
 
 In GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**.
 
-1. Set the **User authorization callback URL** to `http://localhost:8787/api/auth/github/callback` for local development and to `http://localhost:8787/api/auth/github/callback` in production.
-2. Set the **Setup URL** to `http://localhost:8787/api/auth/github/setup` locally and to `http://localhost:8787/api/auth/github/setup` in production.
+1. For local development, set the **User authorization callback URL** to `http://localhost:8787/api/auth/github/callback`. Configure the production callback directly in the GitHub App settings using the Worker endpoint assigned by Cloudflare; do not add that endpoint to this repository.
+2. For local development, set the **Setup URL** to `http://localhost:8787/api/auth/github/setup`. Configure the production Setup URL directly in the GitHub App settings using the Worker endpoint assigned by Cloudflare; do not add that endpoint to this repository.
 3. Leave **Request user authorization (OAuth) during installation** disabled. ProjectRadar first validates the installation ID at its Setup URL, then starts OAuth with PKCE.
 4. Give the app **Repository permissions → Metadata: Read-only**. Do not request write permissions for this read-only MVP.
 5. Set repository permissions to **Actions: Read-only**, **Contents: Read-only**, **Deployments: Read-only**, **Metadata: Read-only**, and **Pull requests: Read-only**. Save the permission changes and approve the updated permissions for existing installations.
@@ -60,14 +60,14 @@ npm run dev
 
 Open `http://localhost:5173`. Vite proxies `/api/*` to the Worker on port 8787. The Worker serves the built static assets in production.
 
-## Deploy to Cloudflare Workers (free localhost)
+## Deploy to Cloudflare Workers
 
 The repository is configured to serve the built React app and Worker API from one origin. No GitHub Pages site, separate API host, database, or custom domain is needed for this deployment.
 
 ### 1. Prepare Cloudflare
 
 1. Create/sign in to a Cloudflare account.
-2. Enable the free `localhost` subdomain for the account in the Workers & Pages dashboard.
+2. Enable a Worker endpoint for the account in the Workers & Pages dashboard. Keep its assigned URL in Cloudflare and GitHub App settings only; do not commit it.
 3. In Cloudflare, create an API token with **Account → Workers Scripts → Edit** permission for the account that will host ProjectRadar. Keep the token private.
 
 ### 2. Add GitHub Actions secrets
@@ -81,25 +81,18 @@ Do not put either value in source code, `wrangler.jsonc`, or committed files. Th
 
 ### 3. Trigger the first deployment
 
-Merge/push the deployment changes to `main`. GitHub Actions will deploy the Worker named `project-radar`. Open **Workers & Pages → project-radar** in Cloudflare and copy its assigned `http://localhost:8787` URL.
+Merge/push the deployment changes to `main`. GitHub Actions will deploy the Worker named `project-radar`. Open **Workers & Pages → project-radar** in Cloudflare and use its assigned endpoint directly in the Cloudflare and GitHub App dashboards. Do not copy it into repository files.
 
 The first deployment can serve the frontend and health endpoint before GitHub OAuth is configured. Sign-in will remain unavailable until the next steps are complete.
 
 ### 4. Configure the GitHub App callback
 
-In the GitHub App settings, add this exact production **User authorization callback URL** (keep the localhost callback too if you still develop locally):
+In the GitHub App settings, keep these local-development URLs if you develop locally:
 
-```text
-http://localhost:8787/api/auth/github/callback
-```
+- User authorization callback: `http://localhost:8787/api/auth/github/callback`
+- Setup URL: `http://localhost:8787/api/auth/github/setup`
 
-Also set the GitHub App **Setup URL** to:
-
-```text
-http://localhost:8787/api/auth/github/setup
-```
-
-Replace the example host with the exact `localhost` URL Cloudflare assigned. Do not use a wildcard callback URL.
+For production, enter the exact callback and Setup URLs using the endpoint assigned by Cloudflare directly in the GitHub App settings. Do not use wildcard callback URLs, and do not commit the production endpoint to this repository.
 
 ### 5. Configure Worker variables and secrets
 
@@ -109,8 +102,8 @@ In Cloudflare, open **Workers & Pages → project-radar → Settings → Variabl
 | --- | --- | --- |
 | `GITHUB_CLIENT_ID` | Variable | GitHub App Client ID |
 | `GITHUB_APP_SLUG` | Variable | Exact GitHub App slug |
-| `GITHUB_REDIRECT_URI` | Variable | Exact callback URL from step 4 |
-| `APP_ORIGIN` | Variable | `http://localhost:8787` |
+| `GITHUB_REDIRECT_URI` | Variable | Set directly in Cloudflare using the assigned Worker endpoint; do not commit it |
+| `APP_ORIGIN` | Variable | Set directly in Cloudflare using the assigned Worker origin; do not commit it |
 | `GITHUB_CLIENT_SECRET` | Secret | GitHub App Client secret |
 | `SESSION_SECRET` | Secret | Random secret of at least 32 bytes |
 
@@ -124,9 +117,9 @@ Save it directly in Cloudflare as a Secret. Never paste it into chat, GitHub sou
 
 ### 6. Verify the deployment
 
-1. Open `http://localhost:8787/api/health`. Expect JSON containing `"ok":true`.
+1. For local verification, open `http://localhost:8787/api/health`. Expect JSON containing `"ok":true`. Check production health using the endpoint shown in Cloudflare, without adding it to repository files.
 2. Open the app root and confirm the React interface loads.
-3. Sign in with GitHub; confirm the browser returns to the same `localhost` origin.
+3. Sign in with GitHub; confirm the browser returns to the same Worker origin.
 4. Confirm the repository list loads, then test refresh and logout.
 
 If OAuth reports a callback mismatch, compare `GITHUB_REDIRECT_URI` character-for-character with the GitHub App callback URL. If sign-in returns `github_auth_not_configured`, check all five Worker bindings and ensure the session secret is at least 32 bytes.
