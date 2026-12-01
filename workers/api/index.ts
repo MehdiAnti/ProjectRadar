@@ -2,6 +2,7 @@ interface Env {
   GITHUB_CLIENT_ID: string
   GITHUB_CLIENT_SECRET: string
   GITHUB_REDIRECT_URI: string
+  GITHUB_APP_SLUG: string
   APP_ORIGIN: string
   SESSION_SECRET: string
   ASSETS?: { fetch(request: Request): Promise<Response> }
@@ -12,6 +13,7 @@ type Session = {
   refreshToken?: string
   expiresAt: number
   refreshTokenExpiresAt?: number
+  installationId: string
 }
 
 type GitHubTokenResponse = {
@@ -73,7 +75,8 @@ async function decryptSession(value: string, secret: string): Promise<Session | 
     const key = await encryptionKey(secret)
     const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: payload.slice(0, 12) }, key, payload.slice(12))
     const session = JSON.parse(decoder.decode(decrypted)) as Session
-    if (typeof session.accessToken !== 'string' || typeof session.expiresAt !== 'number') return null
+    if (typeof session.accessToken !== 'string' || typeof session.expiresAt !== 'number'
+      || typeof session.installationId !== 'string' || !/^\d+$/.test(session.installationId)) return null
     return session
   } catch {
     return null
@@ -121,6 +124,7 @@ async function refreshSession(session: Session, env: Env): Promise<Session | nul
     refreshTokenExpiresAt: token.refresh_token_expires_in
       ? now + token.refresh_token_expires_in * 1000
       : session.refreshTokenExpiresAt,
+    installationId: session.installationId,
   }
 }
 
@@ -148,6 +152,42 @@ async function githubFetch(path: string, accessToken: string): Promise<Response>
 }
 
 
+
+
+async function userCanAccessInstallation(installationId: string, appSlug: string, accessToken: string): Promise<boolean> {
+  let page = 1
+  let hasNextPage = true
+  while (hasNextPage) {
+    const response = await githubFetch('/user/installations?per_page=100&page=' + page, accessToken)
+    if (!response.ok) return false
+    const data = await response.json() as { installations?: Array<{ id?: number; app_slug?: string }> }
+    if ((data.installations ?? []).some(installation =>
+      String(installation.id) === installationId && installation.app_slug === appSlug,
+    )) return true
+    hasNextPage = Boolean(response.headers.get('Link')?.includes('rel="next"'))
+    page += 1
+  }
+  return false
+}
+
+async function listInstallationRepositories(installationId: string, accessToken: string) {
+  const repositories: Array<Record<string, any>> = []
+  let page = 1
+  let hasNextPage = true
+  while (hasNextPage) {
+    const response = await githubFetch(
+      '/user/installations/' + installationId + '/repositories?per_page=100&page=' + page,
+      accessToken,
+    )
+    if (!response.ok) return { response, repositories: null }
+    const data = await response.json() as { repositories?: Array<Record<string, any>> }
+    repositories.push(...(data.repositories ?? []))
+    hasNextPage = Boolean(response.headers.get('Link')?.includes('rel="next"'))
+    page += 1
+  }
+  return { response: null, repositories }
+}
+
 async function handleApi(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
   const path = url.pathname
@@ -156,21 +196,44 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   }
 
   if (request.method === 'GET' && path === '/api/auth/github/start') {
-    if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.GITHUB_REDIRECT_URI || !env.APP_ORIGIN || !env.SESSION_SECRET || encoder.encode(env.SESSION_SECRET).length < 32) {
+    if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.GITHUB_REDIRECT_URI
+      || !env.GITHUB_APP_SLUG || !/^[a-z0-9-]+$/.test(env.GITHUB_APP_SLUG)
+      || !env.APP_ORIGIN || !env.SESSION_SECRET || encoder.encode(env.SESSION_SECRET).length < 32) {
       return json({ error: 'github_auth_not_configured' }, 503)
     }
     const state = base64Url(crypto.getRandomValues(new Uint8Array(32)))
     const codeVerifier = base64Url(crypto.getRandomValues(new Uint8Array(32)))
-    const codeChallenge = base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(codeVerifier))))
+    const install = new URL('https://github.com/apps/' + env.GITHUB_APP_SLUG + '/installations/new')
+    install.searchParams.set('state', state)
+    const headers = new Headers({ 'Cache-Control': 'no-store', Location: install.toString() })
+    headers.append('Set-Cookie', `${STATE_COOKIE}=${state}.${codeVerifier}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`)
+    return new Response(null, { status: 302, headers })
+  }
+
+  if (request.method === 'GET' && path === '/api/auth/github/setup') {
+    const installationId = url.searchParams.get('installation_id') ?? ''
+    const setupAction = url.searchParams.get('setup_action')
+    const state = url.searchParams.get('state')
+    const savedState = cookieValue(request, STATE_COOKIE)
+    const [expectedState, codeVerifier] = savedState?.split('.') ?? []
+    const headers = new Headers({ 'Cache-Control': 'no-store' })
+    if (!state || !expectedState || !codeVerifier || state !== expectedState
+      || !/^\d+$/.test(installationId) || !Number.isSafeInteger(Number(installationId))
+      || !['install', 'update'].includes(setupAction ?? '')) {
+      headers.append('Set-Cookie', clearStateCookie())
+      headers.set('Location', new URL('/?github=installation_failed', env.APP_ORIGIN).toString())
+      return new Response(null, { status: 302, headers })
+    }
+    headers.append('Set-Cookie', `${STATE_COOKIE}=${state}.${codeVerifier}.${installationId}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`)
+    const challenge = base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(codeVerifier))))
     const authorize = new URL('https://github.com/login/oauth/authorize')
     authorize.searchParams.set('client_id', env.GITHUB_CLIENT_ID)
     authorize.searchParams.set('redirect_uri', env.GITHUB_REDIRECT_URI)
     authorize.searchParams.set('state', state)
     authorize.searchParams.set('scope', 'offline_access')
-    authorize.searchParams.set('code_challenge', codeChallenge)
+    authorize.searchParams.set('code_challenge', challenge)
     authorize.searchParams.set('code_challenge_method', 'S256')
-    const headers = new Headers({ 'Cache-Control': 'no-store', Location: authorize.toString() })
-    headers.append('Set-Cookie', `${STATE_COOKIE}=${state}.${codeVerifier}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`)
+    headers.set('Location', authorize.toString())
     return new Response(null, { status: 302, headers })
   }
 
@@ -178,10 +241,11 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     const code = url.searchParams.get('code')
     const state = url.searchParams.get('state')
     const savedState = cookieValue(request, STATE_COOKIE)
-    const [expectedState, codeVerifier] = savedState?.split('.') ?? []
+    const [expectedState, codeVerifier, installationId] = savedState?.split('.') ?? []
     const headers = new Headers({ 'Cache-Control': 'no-store' })
     headers.append('Set-Cookie', clearStateCookie())
-    if (!code || !state || !expectedState || !codeVerifier || state !== expectedState) {
+    if (!code || !state || !expectedState || !codeVerifier || !installationId
+      || state !== expectedState || !/^\d+$/.test(installationId)) {
       headers.append('Set-Cookie', clearSessionCookie())
       headers.set('Location', new URL('/?github=state_error', env.APP_ORIGIN).toString())
       return new Response(null, { status: 302, headers })
@@ -203,12 +267,17 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
       headers.set('Location', new URL('/?github=authorization_failed', env.APP_ORIGIN).toString())
       return new Response(null, { status: 302, headers })
     }
+    if (!await userCanAccessInstallation(installationId, env.GITHUB_APP_SLUG, token.access_token)) {
+      headers.set('Location', new URL('/?github=installation_not_accessible', env.APP_ORIGIN).toString())
+      return new Response(null, { status: 302, headers })
+    }
     const now = Date.now()
     const session: Session = {
       accessToken: token.access_token,
       refreshToken: token.refresh_token,
       expiresAt: now + (token.expires_in ?? 28800) * 1000,
       refreshTokenExpiresAt: token.refresh_token_expires_in ? now + token.refresh_token_expires_in * 1000 : undefined,
+      installationId,
     }
     const encrypted = await encryptSession(session, env.SESSION_SECRET)
     headers.append('Set-Cookie', sessionCookie(encrypted, sessionMaxAge(session)))
@@ -264,31 +333,18 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   if (request.method === 'GET' && path === '/api/github/repos') {
     const result = await getSession(request, env)
     if (!result.session) return json({ error: 'unauthenticated' }, 401, new Headers({ 'Set-Cookie': clearSessionCookie() }))
-    const repositories: Array<{
-      id: number; name: string; full_name: string; private: boolean; html_url: string
-      description: string | null; language: string | null; default_branch: string
-      updated_at: string; stargazers_count: number; forks_count: number
-      owner: { login: string; avatar_url: string }
-    }> = []
-    let page = 1
-    let hasNextPage = true
-    while (hasNextPage) {
-      const response = await githubFetch('/user/repos?sort=updated&direction=desc&per_page=100&affiliation=owner,collaborator,organization_member&page=' + page, result.session.accessToken)
-      if (response.status === 401) return json({ error: 'github_authorization_expired' }, 401, new Headers({ 'Set-Cookie': clearSessionCookie() }))
-      if (!response.ok) return json({ error: response.status === 403 ? 'github_rate_limited_or_forbidden' : 'github_api_error' }, 502)
-      const batch = await response.json() as typeof repositories
-      repositories.push(...batch)
-      hasNextPage = Boolean(response.headers.get('Link')?.includes('rel="next"'))
-      page += 1
+    const listed = await listInstallationRepositories(result.session.installationId, result.session.accessToken)
+    if (!listed.repositories) {
+      return json({ error: listed.response?.status === 403 ? 'github_permission_missing_or_rate_limited' : 'github_installation_unavailable' }, listed.response?.status === 403 ? 403 : 502)
     }
     const headers = new Headers()
     if (result.cookie) headers.append('Set-Cookie', result.cookie)
-    return json({ repositories: repositories.map(repo => ({
+    return json({ repositories: listed.repositories.map(repo => ({
       id: repo.id, name: repo.name, full_name: repo.full_name, private: repo.private,
       html_url: repo.html_url, description: repo.description, language: repo.language,
       default_branch: repo.default_branch, updated_at: repo.updated_at,
       stargazers_count: repo.stargazers_count, forks_count: repo.forks_count,
-      owner: { login: repo.owner.login, avatar_url: repo.owner.avatar_url },
+      owner: { login: repo.owner?.login, avatar_url: repo.owner?.avatar_url },
     })) }, 200, headers)
   }
 
@@ -302,6 +358,14 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     const fullName = url.searchParams.get('repo') ?? ''
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(fullName)) {
       return json({ error: 'repository_required' }, 400)
+    }
+
+    const installationRepos = await listInstallationRepositories(result.session.installationId, result.session.accessToken)
+    if (!installationRepos.repositories) {
+      return json({ error: 'github_installation_unavailable' }, installationRepos.response?.status === 403 ? 403 : 502)
+    }
+    if (!installationRepos.repositories.some(repo => String(repo.full_name).toLowerCase() === fullName.toLowerCase())) {
+      return json({ error: 'repository_not_in_installation' }, 404)
     }
 
     const repositoryResponse = await githubFetch('/repos/' + fullName, result.session.accessToken)
