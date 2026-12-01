@@ -43,3 +43,6 @@
 .brand{min-height:62px;padding:0 9px 27px;gap:0}
 .brand-wordmark{display:block;width:142px;height:auto;max-height:62px;object-fit:contain;object-position:left center}
 @media(max-width:600px){.brand-wordmark{width:128px;max-height:56px}}
+
+/* Keep the supplied dark-lettered wordmark readable on the dark sidebar. */
+.app-shell:not(.light) .brand-wordmark{background:#fff;padding:6px;border-radius:8px}
