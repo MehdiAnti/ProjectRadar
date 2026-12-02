@@ -39,6 +39,7 @@ function App() {
   const [notice, setNotice] = useState('')
   const [repositories, setRepositories] = useState<GithubRepository[]>([])
   const [selectedRepo, setSelectedRepo] = useState('')
+  const [repositoriesExpanded, setRepositoriesExpanded] = useState(false)
   const [workflowRuns, setWorkflowRuns] = useState<WorkflowRun[]>([])
   const [pullRequests, setPullRequests] = useState<PullRequest[]>([])
   const [deployments, setDeployments] = useState<Deployment[]>([])
@@ -60,6 +61,7 @@ function App() {
   useEffect(() => { localStorage.setItem('projectradar-locale', locale) }, [locale])
   useEffect(() => { localStorage.setItem('projectradar-theme', theme) }, [theme])
   const filtered = useMemo(() => repositories.filter(r => (filter === 'All' || (filter === 'Private' ? r.private : !r.private)) && (r.full_name + (r.description ?? '') + (r.language ?? '')).toLowerCase().includes(query.toLowerCase())), [repositories, filter, query])
+  const visibleRepositories = repositoriesExpanded ? filtered : filtered.slice(0, 10)
   const matchesQuery = (value: string) => !query.trim() || value.toLowerCase().includes(query.trim().toLowerCase())
   const visibleRuns = workflowRuns.filter(run => matchesQuery([run.name, run.display_title, run.head_branch, run.conclusion].join(' ')))
   const visiblePullRequests = pullRequests.filter(pr => matchesQuery([pr.title, pr.user.login, pr.number, pr.state].join(' ')))
@@ -79,13 +81,17 @@ function App() {
       if (!response.ok) throw new Error(response.status === 401 ? 'unauthenticated' : 'github_api_error')
       const data = await response.json() as { repositories: GithubRepository[] }
       setRepositories(data.repositories)
-      setSelectedRepo(current => current || data.repositories[0]?.full_name || '')
+      setSelectedRepo(current => data.repositories.some(repo => repo.full_name === current) ? current : data.repositories[0]?.full_name || '')
     } catch (error) {
       if (error instanceof Error && error.message === 'unauthenticated') setGithubUser(null)
       setApiError(error instanceof Error && error.message === 'unauthenticated' ? 'unauthenticated' : 'load_failed')
     } finally {
       setRepoLoading(false)
     }
+  }
+  const refreshDashboard = () => {
+    void loadRepositories()
+    setMonitorRefresh(value => value + 1)
   }
   useEffect(() => {
     if (!selectedRepo) {
@@ -100,6 +106,12 @@ function App() {
     let cancelled = false
     setMonitorLoading(true)
     setMonitorError('')
+    setWorkflowRuns([])
+    setPullRequests([])
+    setDeployments([])
+    setCommits([])
+    setHealthSummary(null)
+    setDeploymentsToday({ count: 0, complete: true })
     const now = new Date()
     const since = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()
     const query = '?repo=' + encodeURIComponent(selectedRepo) + '&since=' + encodeURIComponent(since)
@@ -186,7 +198,7 @@ function App() {
     <main className="main-area">
       <header className="topbar"><div className="breadcrumbs"><span>{t.command}</span><span className="crumb-slash">/</span><b>{title}</b></div><div className="top-actions"><label className="search-box"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t.search}/><kbd>⌘ K</kbd></label><button className={`icon-btn ${notificationsOpen ? 'active' : ''}`} aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(value => !value)}><Bell size={17}/>{workflowRuns.some(run => run.conclusion === 'failure') && <i className="notification-dot"/>}</button><span className="top-divider"/><button className="icon-btn" aria-label="Toggle theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button><button className="locale-btn" onClick={() => setLocale(fa ? 'en' : 'fa')}><Languages size={16}/>{fa ? 'EN' : 'فا'}</button></div></header>
       <div className="content">
-        <div className="page-heading"><div><div className="eyebrow"><span className="live-dot"/> {githubUser ? (fa ? 'اتصال GitHub برقرار است' : 'GitHub connected') : (fa ? 'اتصال GitHub برقرار نیست' : 'GitHub not connected')}</div><h1>{active === 'overview' ? t.greeting : title}</h1><p>{active === 'overview' ? t.subtitle : fa ? 'وضعیت و جزئیات پروژه‌ها را مدیریت و بررسی کن.' : 'Monitor and manage your engineering workspace.'}</p></div><div className="heading-actions"><span className="demo-tag"><CircleDot size={11}/>{githubUser ? t.liveRepos : t.demo}</span>{githubUser && repositories.length > 0 && <select aria-label="Monitored repository" className="repo-select" value={selectedRepo} onChange={e => setSelectedRepo(e.target.value)}>{repositories.map(repo => <option key={repo.id} value={repo.full_name}>{repo.full_name}</option>)}</select>}{githubUser ? <button className="primary-btn" onClick={loadRepositories} disabled={repoLoading}><RefreshCw size={15}/>{repoLoading ? '…' : t.refresh}</button> : <button className="primary-btn" onClick={connectGithub} disabled={authLoading}><Github size={15}/>{authLoading ? '…' : t.connectGithub}</button>}</div></div>
+        <div className="page-heading"><div><div className="eyebrow"><span className="live-dot"/> {githubUser ? (fa ? 'اتصال GitHub برقرار است' : 'GitHub connected') : (fa ? 'اتصال GitHub برقرار نیست' : 'GitHub not connected')}</div><h1>{active === 'overview' ? t.greeting : title}</h1><p>{active === 'overview' ? t.subtitle : fa ? 'وضعیت و جزئیات پروژه‌ها را مدیریت و بررسی کن.' : 'Monitor and manage your engineering workspace.'}</p></div><div className="heading-actions"><span className="demo-tag"><CircleDot size={11}/>{githubUser ? t.liveRepos : t.demo}</span>{githubUser && repositories.length > 0 && <select aria-label="Monitored repository" className="repo-select" value={selectedRepo} onChange={e => setSelectedRepo(e.target.value)}>{repositories.map(repo => <option key={repo.id} value={repo.full_name}>{repo.full_name}</option>)}</select>}{githubUser ? <button className="primary-btn" onClick={refreshDashboard} disabled={repoLoading}><RefreshCw size={15}/>{repoLoading ? '…' : t.refresh}</button> : <button className="primary-btn" onClick={connectGithub} disabled={authLoading}><Github size={15}/>{authLoading ? '…' : t.connectGithub}</button>}</div></div>
         {active === 'overview' || active === 'repositories' ? <>
           <section className="stats-grid">
             <Stat icon={Boxes} label={t.totalRepos} value={githubUser ? String(repositories.length) : '—'} change={githubUser ? '' : '—'} trend="up" detail={githubUser ? (fa ? 'مخازن قابل دسترسی' : 'Accessible repositories') : (fa ? 'پس از اتصال GitHub' : 'Connect GitHub to load')}/>
@@ -197,8 +209,8 @@ function App() {
           <div className="section-grid">
             <section className="panel project-panel"><div className="panel-header"><div><h2>{t.projectHealth}</h2><p>{githubUser ? (fa ? `${repositories.length} مخزن در دسترس` : `${repositories.length} accessible repositories`) : (fa ? 'برای نمایش مخازن GitHub را متصل کن' : 'Connect GitHub to load repositories')}</p></div><button className="text-link" onClick={() => setActive('repositories')}>{t.viewAll}<ArrowUpRight size={14}/></button></div>
               <div className="repo-filters"><div className="filter-tabs">{['All', 'Private', 'Public'].map(f => <button key={f} onClick={() => setFilter(f)} className={filter === f ? 'selected' : ''}>{f === 'All' ? t.all : f === 'Private' ? t.private : t.public}</button>)}</div><button className="filter-icon" onClick={() => setFilter('All')} aria-label="Reset filters"><ListFilter size={15}/></button></div>
-              <div className="repo-table"><div className="table-head"><span>{t.repo}</span><span>{t.status}</span><span>{t.lastUpdated}</span></div>{filtered.map(repo => <div className="repo-row" key={repo.id}><div className="repo-name"><div className="repo-icon"><Github size={16}/></div><div><b><a href={repo.html_url} target="_blank" rel="noreferrer">{repo.full_name}</a></b><small>{repo.language ?? (fa ? 'بدون زبان مشخص' : 'No language')} <span>·</span> {repo.default_branch}</small></div></div><div><StatusPill status={repo.private ? 'Private' : 'Public'} fa={fa}/></div><span className="updated">{new Date(repo.updated_at).toLocaleDateString(fa ? 'fa-IR' : 'en-US')}</span></div>)}{filtered.length === 0 && <div className="empty-state">{apiError === 'unauthenticated' ? (fa ? 'ابتدا GitHub را متصل کن.' : 'Connect GitHub to see your repositories.') : apiError ? (fa ? 'دریافت مخازن ناموفق بود. دوباره تلاش کن.' : 'Could not load repositories. Please retry.') : githubUser ? t.noResults : (fa ? 'برای مشاهده مخازن، GitHub را متصل کن.' : 'Connect GitHub to display your repositories.')}</div>}</div>
-              <div className="panel-footer"><span>{githubUser ? (fa ? `نمایش ${filtered.length} مخزن` : `Showing ${filtered.length} repositories`) : (fa ? 'داده زنده هنوز متصل نیست' : 'Live repository data not connected')}</span>{githubUser && <button onClick={() => setActive('repositories')}>{t.viewAll}<ArrowUpRight size={13}/></button>}</div>
+              <div className="repo-table"><div className="table-head"><span>{t.repo}</span><span>{t.status}</span><span>{t.lastUpdated}</span></div>{visibleRepositories.map(repo => <div className="repo-row" key={repo.id}><div className="repo-name"><div className="repo-icon"><Github size={16}/></div><div><b><a href={repo.html_url} target="_blank" rel="noreferrer">{repo.full_name}</a></b><small>{repo.language ?? (fa ? 'بدون زبان مشخص' : 'No language')} <span>·</span> {repo.default_branch}</small></div></div><div><StatusPill status={repo.private ? 'Private' : 'Public'} fa={fa}/></div><span className="updated">{new Date(repo.updated_at).toLocaleDateString(fa ? 'fa-IR' : 'en-US')}</span></div>)}{filtered.length === 0 && <div className="empty-state">{apiError === 'unauthenticated' ? (fa ? 'ابتدا GitHub را متصل کن.' : 'Connect GitHub to see your repositories.') : apiError ? (fa ? 'دریافت مخازن ناموفق بود. دوباره تلاش کن.' : 'Could not load repositories. Please retry.') : githubUser ? t.noResults : (fa ? 'برای مشاهده مخازن، GitHub را متصل کن.' : 'Connect GitHub to display your repositories.')}</div>}</div>
+              <div className="panel-footer"><span>{githubUser ? (fa ? `نمایش ${visibleRepositories.length} از ${filtered.length} مخزن` : `Showing ${visibleRepositories.length} of ${filtered.length} repositories`) : (fa ? 'داده زنده هنوز متصل نیست' : 'Live repository data not connected')}</span>{githubUser && filtered.length > 10 && <button onClick={() => setRepositoriesExpanded(value => !value)}>{repositoriesExpanded ? (fa ? 'نمایش کمتر' : 'Show less') : (fa ? `نمایش همه ${filtered.length} مخزن` : `Show all ${filtered.length} repositories`)}{repositoriesExpanded ? <ArrowUpRight size={13}/> : <ArrowDownRight size={13}/>}</button>}</div>
             </section>
             <section className="panel runs-panel"><div className="panel-header"><div><h2>{t.recentRuns}</h2><p>{selectedRepo || (fa ? 'یک مخزن را انتخاب کن' : 'Select a repository')}</p></div><button className="icon-btn subtle" onClick={() => setMonitorRefresh(value => value + 1)} aria-label="Refresh"><RefreshCw size={15}/></button></div><div className="run-list">{monitorLoading ? <div className="empty-state">Loading GitHub Actions…</div> : visibleRuns.slice(0,5).map(run => <div className="run-item" key={run.id}><div className={`run-icon ${run.conclusion === 'failure' ? 'failed' : (run.conclusion ?? run.status).toLowerCase()}`}>{run.conclusion === 'success' ? <Check size={15}/> : run.conclusion === 'failure' ? <X size={15}/> : <RefreshCw size={15}/>}</div><div className="run-info"><b><a href={run.html_url} target="_blank" rel="noreferrer">{run.name}</a></b><small>{run.display_title ?? run.head_branch} <span>·</span> <GitBranch size={11}/>{run.head_branch}</small><div className="run-meta"><span><Clock3 size={11}/>{new Date(run.created_at).toLocaleString(fa ? 'fa-IR' : 'en-US')}</span><span>{run.conclusion ?? run.status}</span></div></div><StatusPill status={run.conclusion ?? run.status} fa={fa}/></div>)}{!monitorLoading && visibleRuns.length===0 && <div className="empty-state">{query ? (fa ? 'نتیجه‌ای برای جست‌وجو پیدا نشد.' : 'No matching workflow runs.') : (fa ? 'برای این مخزن اجرای Actions پیدا نشد.' : 'No workflow runs found for this repository.')}</div>}</div><div className="panel-footer"><span>{workflowRuns.length} {fa ? 'اجرای اخیر' : 'recent runs'}</span><button onClick={() => setActive('workflows')}>{t.seeWorkflows}<ArrowUpRight size={13}/></button></div></section>
           </div>
