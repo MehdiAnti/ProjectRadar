@@ -46,3 +46,31 @@
 
 /* Keep the supplied dark-lettered wordmark readable on the dark sidebar. */
 .app-shell:not(.light) .brand-wordmark{background:#fff;padding:6px;border-radius:8px}
+
+
+/* Mobile layout: keep the collapsed navigation and toolbar inside the viewport. */
+@media(max-width:600px){
+  .brand{height:0;min-height:0;margin:0;padding:0;overflow:hidden}
+  .brand-wordmark{display:none}
+  .nav-groups{padding-top:18px}
+  .topbar{gap:10px;padding:0 12px}
+  .breadcrumbs{flex:1;min-width:0}
+  .breadcrumbs>span:first-child,.breadcrumbs .crumb-slash{display:none}
+  .breadcrumbs b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .top-actions{flex:0 0 auto;gap:4px}
+  .search-box{width:30px;justify-content:center;padding:0}
+  .locale-btn{gap:4px;padding:6px}
+  .content{padding:22px 12px 18px}
+  .stat-card{min-width:0}
+  .stat-detail{line-height:1.45}
+  .panel-header{gap:10px}
+  .panel-header>div{min-width:0}
+  .panel-header h2,.panel-header p{overflow-wrap:anywhere}
+  .text-link,.panel-footer button{white-space:nowrap}
+  .repo-filters{gap:8px}
+  .filter-tabs{min-width:0;flex-wrap:wrap}
+  .page-footer{align-items:flex-start}
+}
+@media(max-width:380px){
+  .stats-grid{grid-template-columns:1fr}
+}
