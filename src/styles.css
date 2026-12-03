@@ -96,3 +96,20 @@
   .profile-menu{left:calc(100% + 8px);bottom:0}
   .app-shell[dir=rtl] .profile-menu{left:auto;right:calc(100% + 8px)}
 }
+
+
+/* One supplied brand asset across desktop, tablet and mobile. */
+.brand{min-height:0;padding:0 0 24px;gap:0}
+.brand-wordmark{display:block;width:100%;max-width:170px;height:auto;max-height:none;object-fit:contain;object-position:left center;background:#101b35;padding:3px;border-radius:10px}
+.topbar-brand{display:none}
+@media(max-width:850px){
+  .sidebar .brand{display:none}
+  .topbar{justify-content:flex-start;gap:12px}
+  .topbar-brand{display:block;flex:0 0 auto;width:58px;height:40px;object-fit:contain;background:#101b35;padding:2px;border-radius:8px}
+  .breadcrumbs{min-width:0;flex:1}
+}
+@media(max-width:600px){
+  .topbar{gap:8px}
+  .topbar-brand{width:50px;height:35px}
+  .top-actions{gap:4px}
+}
